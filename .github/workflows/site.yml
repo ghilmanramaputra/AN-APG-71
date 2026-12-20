@@ -1,0 +1,70 @@
+name: site
+
+on:
+  schedule:
+    - cron: "7,37 * * * *" # every 30 minutes (GitHub may start it late)
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # the encrypted data branch
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_PASSCODE: ${{ secrets.SITE_PASSCODE != '' }}
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Restore previous data
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/contents/data.json?ref=data" -H "Accept: application/vnd.github.raw+json" > previous.json || rm -f previous.json
+
+      - name: Build
+        if: env.HAS_PASSCODE == 'true'
+        env:
+          TZ: Asia/Jakarta
+          WATCH_CONFIG: ${{ secrets.WATCH_CONFIG }}
+          SITE_PASSCODE: ${{ secrets.SITE_PASSCODE }}
+          SITE_FLAGS: ${{ secrets.SITE_FLAGS }}
+          SITE_SEED: ${{ secrets.SITE_SEED }}
+        run: node server.mjs --export
+
+      # one commit without history, so the repository does not grow with every build
+      - name: Keep data for the next run
+        if: env.HAS_PASSCODE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir keep && cp site/data.json keep/ && cd keep
+          git init -q -b data
+          git add data.json
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm data
+          git push -qf "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}" data
+
+      - uses: actions/upload-pages-artifact@v3
+        if: env.HAS_PASSCODE == 'true'
+        with:
+          path: site
+
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        if: env.HAS_PASSCODE == 'true'
