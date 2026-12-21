@@ -17,7 +17,7 @@ import { syncFlags } from "./sync.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4815);
-const REFRESH_MIN = 60; // the online copy covers the frequent checks
+const REFRESH_MIN = 30;
 // Searched products, the main one first. Each run fetches the main one plus ONE of the others in turn,
 // so the sites never get every product at once. To add one, list its key here.
 const ENABLED = ["bb", "vg"];
