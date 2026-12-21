@@ -17,7 +17,10 @@ import { syncFlags } from "./sync.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4815);
-const REFRESH_MIN = 20;
+const REFRESH_MIN = 60; // the online copy covers the frequent checks
+// Searched products, the main one first. Each run fetches the main one plus ONE of the others in turn,
+// so the sites never get every product at once. To add one, list its key here.
+const ENABLED = ["bb", "vg"];
 const MANUAL_MIN = 10;
 const SNAPSHOT = join(DIR, "snapshot.json");
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
@@ -35,17 +38,24 @@ function readConfigs() {
 }
 const norm = (s) => (s || "").normalize("NFKC").toLowerCase().replace(/[\s\-_.・]/g, "");
 
-function loadFilters() {
+const make = (c) => ({
+  keywords: c.keywords, era: c.era,
+  kana: [...c.keywords, ...c.mustMatch].filter((w) => !/^[\x20-\x7e]+$/.test(w)),
+  words: [...c.keywords, ...c.mustMatch],
+  must: c.mustMatch.map(norm), exclude: (c.exclude || []).map(norm),
+  partExclude: (c.lowExclude || c.partExclude || []).map(norm),
+  partKeep: (c.lowKeep || c.partKeep || []).map(norm),
+  partWord: norm(c.lowPartWord || c.partWord || ""), wholeWord: norm(c.lowWholeWord || c.wholeWord || ""),
+});
+
+// The Yahoo config only covers the main product; the others use their Mercari entry everywhere.
+function loadProducts() {
   const { mercari: m, yahoo: y } = readConfigs();
-  const first = (m.products || [m])[0];
-  const make = (c) => ({
-    name: c.productName || c.name || "", keywords: c.keywords, era: c.era,
-    must: c.mustMatch.map(norm), exclude: (c.exclude || []).map(norm),
-    partExclude: (c.lowExclude || c.partExclude || []).map(norm),
-    partKeep: (c.lowKeep || c.partKeep || []).map(norm),
-    partWord: norm(c.lowPartWord || c.partWord || ""), wholeWord: norm(c.lowWholeWord || c.wholeWord || ""),
-  });
-  return { mercari: make(first), yahoo: make(y) };
+  const list = m.products || [m];
+  return ENABLED.map((key, n) => {
+    const c = list.find((p, i) => p.key === key || (i === 0 && !p.key && n === 0));
+    return c && { key, name: c.name || c.productName, mercari: make(c), yahoo: make(n === 0 ? y : c) };
+  }).filter(Boolean);
 }
 
 const mentions = (f, name) => f.must.some((x) => norm(name).includes(x));
@@ -59,25 +69,28 @@ function isWhole(f, name) {
   return true;
 }
 
-function era(f, name) { // { label, origin: "jp" (1997) | "ph" (re-issue) | "unknown" }
+const yearOf = (label) => (String(label || "").match(/(19|20)\d\d/) || [""])[0];
+function era(f, name) { // { label, origin: "jp" (original or Japanese special edition) | "ph" (re-issue) | "unknown" }
   const E = f.era;
   if (!E) return { label: "", origin: "unknown" };
   const n = (name || "").normalize("NFKC");
-  const hasOld = E.old.codes.some((c) => n.includes(c)), hasNew = E.reissue.codes.some((c) => n.includes(c));
+  const any = (xs) => (xs || []).some((c) => n.includes(c));
+  for (const v of E.variants || []) if (any(v.codes) || any(v.words)) return { label: v.label, origin: "jp" };
+  const hasOld = any(E.old?.codes), hasNew = any(E.reissue?.codes);
   let old = hasOld && !hasNew, reissue = hasNew && !hasOld;
   if (!hasOld && !hasNew) {
     const o = /当時物|当時もの/.test(n), r = /再販|復刻/.test(n);
     old = o && !r; reissue = r && !o;
   }
-  if (old) return { label: E.old.label, origin: "jp" };
-  if (reissue) return { label: E.reissue.label, origin: "ph" };
+  if (old && E.old) return { label: E.old.label, origin: "jp" };
+  if (reissue && E.reissue) return { label: E.reissue.label, origin: "ph" };
   return { label: E.unknownLabel || "", origin: "unknown" };
 }
 
 // ---------- snapshot ----------
-// { sources: { mercari|auction|flea: { items, at, error } }, cool: { host: {until, backoff} },
+// { stock: { productKey: { mercari|auction|flea: { items, at, error } } }, slot, cool: { host: {until, backoff} },
 //   seen: { id: firstSeenMs }, rate: {sell, asOf, at, src}, triedAt }
-let snap = { sources: {}, cool: {}, seen: {}, rate: null, triedAt: 0 };
+let snap = { stock: {}, slot: 0, cool: {}, seen: {}, rate: null, triedAt: 0 };
 if (existsSync(SNAPSHOT)) try { snap = { ...snap, ...readJson(SNAPSHOT) }; } catch (e) { log(`snapshot rusak, diabaikan: ${e.message}`); }
 
 // ---------- polite requests ----------
@@ -198,8 +211,14 @@ async function searchAuction(keyword) {
 
 // ---------- Yahoo Flea Market ----------
 async function searchFlea(keyword) {
-  const res = await politeFetch(`https://paypayfleamarket.yahoo.co.jp/search/${encodeURIComponent(keyword)}?open=1`,
-    { headers: { "User-Agent": UA, "Accept-Language": "ja" } });
+  let res;
+  try {
+    res = await politeFetch(`https://paypayfleamarket.yahoo.co.jp/search/${encodeURIComponent(keyword)}?open=1`,
+      { headers: { "User-Agent": UA, "Accept-Language": "ja" } });
+  } catch (e) {
+    if (e.message === "HTTP 404") return []; // the flea market answers 404 when a search has no results
+    throw e;
+  }
   const items = nextData(await res.text())?.props?.initialState?.searchState?.search?.result?.items;
   if (!Array.isArray(items)) throw new Error("format halaman berubah");
   return items.filter((it) => it.itemStatus === "OPEN").map((it) => ({
@@ -237,61 +256,83 @@ let running = null;
 function refresh() {
   return (running ||= doRefresh().finally(() => { running = null; }));
 }
+const SITES = { mercari: searchMercari, auction: searchAuction, flea: searchFlea };
+const thisRound = (products) => {
+  const [main, ...others] = products;
+  return others.length ? [main, others[snap.slot % others.length]] : [main];
+};
+
 async function doRefresh() {
   snap.triedAt = Date.now();
-  const filters = loadFilters();
+  delete snap.sources; // layout from before there were several products
+  const picked = thisRound(loadProducts());
+  snap.slot = (snap.slot || 0) + 1;
   await refreshRate();
 
-  const runSource = async (key, keywords, search) => {
-    const byId = new Map();
-    try {
-      const f = key === "mercari" ? filters.mercari : filters.yahoo;
-      for (const kw of keywords) for (const it of await search(kw, (name) => mentions(f, name))) byId.set(it.id, it);
-      snap.sources[key] = { items: [...byId.values()], at: Date.now(), error: "" };
-    } catch (e) {
-      // keep the previous good list and say why it is old
-      snap.sources[key] = { items: [], at: 0, ...snap.sources[key], error: e.message };
-      log(`${key}: ${e.message}`);
+  // The three sites run side by side; within one site, one request after another.
+  await Promise.all(Object.entries(SITES).map(async ([site, search]) => {
+    for (const p of picked) {
+      const f = site === "mercari" ? p.mercari : p.yahoo;
+      const stock = (snap.stock[p.key] ||= {});
+      try {
+        const byId = new Map();
+        for (const kw of f.keywords) for (const it of await search(kw, (name) => mentions(f, name))) byId.set(it.id, it);
+        stock[site] = { items: [...byId.values()].filter((it) => mentions(f, it.name)), at: Date.now(), error: "" };
+      } catch (e) {
+        // keep the previous good list and say why it is old
+        stock[site] = { items: [], at: 0, ...stock[site], error: e.message };
+        log(`${p.key} ${site}: ${e.message}`);
+      }
     }
-  };
-  await Promise.all([
-    runSource("mercari", filters.mercari.keywords, searchMercari),
-    runSource("auction", filters.yahoo.keywords, searchAuction),
-    runSource("flea", filters.yahoo.keywords, searchFlea),
-  ]);
+  }));
 
   const now = Date.now();
   const firstRun = !Object.keys(snap.seen).length;
-  for (const s of Object.values(snap.sources)) for (const it of s.items) snap.seen[it.id] ??= firstRun ? 0 : now;
+  for (const stock of Object.values(snap.stock)) for (const s of Object.values(stock)) for (const it of s.items) snap.seen[it.id] ??= firstRun ? 0 : now;
   writeFileSync(SNAPSHOT, JSON.stringify(snap));
   await translateTitles();
-  log(Object.entries(snap.sources).map(([k, s]) => `${k} ${s.items.length}${s.error ? " (lama)" : ""}`).join(", "));
+  log(picked.map((p) => `${p.key}: ` + Object.entries(snap.stock[p.key]).map(([k, s]) => `${k} ${s.items.length}${s.error ? " (lama)" : ""}`).join(", ")).join(" | "));
 }
 
 function translateTitles() {
-  const { keywords } = loadFilters().yahoo;
-  const latin = keywords.find((k) => /^[\x20-\x7e]+$/.test(k));
-  const fix = latin ? keywords.filter((k) => k !== latin && !/^[\x20-\x7e]+$/.test(k)).map((k) => [k, latin]) : [];
+  // each car's Japanese name is put in Latin letters first, longest spelling first
+  const fix = loadProducts().flatMap((p) => p.yahoo.kana.map((k) => [k, p.name])).sort((a, b) => b[0].length - a[0].length);
   return translate(view().items.sort((a, b) => b.whole - a.whole || b.listed - a.listed).map((i) => i.name), log, fix);
 }
 
-// What the page gets: only listings that name the car, merged by ID, with filter verdict and era.
+// What the page gets: listings merged by ID, each with the products it names, filter verdict and era.
 function view() {
-  const filters = loadFilters();
+  const products = loadProducts();
   const byId = new Map();
-  for (const key of ["mercari", "flea", "auction"]) {
-    const f = key === "mercari" ? filters.mercari : filters.yahoo;
-    for (const it of snap.sources[key]?.items || []) {
-      if (byId.has(it.id) || !mentions(f, it.name)) continue;
-      const source = key === "mercari" ? "mercari" : it.flea ? "flea" : "auction";
-      const firstSeen = snap.seen[it.id] || 0;
-      byId.set(it.id, { ...it, source, whole: isWhole(f, it.name), era: era(f, it.name).label, origin: flags[it.id] || era(f, it.name).origin, auto: era(f, it.name).origin, flag: flags[it.id] || "", nameId: translations[it.name] || "", firstSeen });
+  for (const site of ["mercari", "flea", "auction"]) {
+    for (const p of products) {
+      for (const it of snap.stock[p.key]?.[site]?.items || []) {
+        if (byId.has(it.id)) continue;
+        const source = site === "mercari" ? "mercari" : it.flea ? "flea" : "auction";
+        const filterOf = (q) => (source === "mercari" ? q.mercari : q.yahoo);
+        const named = products.filter((q) => mentions(filterOf(q), it.name));
+        if (!named.length) continue;
+        const f = filterOf(named[0]);
+        const { label, origin: auto } = era(f, it.name);
+        byId.set(it.id, {
+          ...it, source, products: named.map((q) => q.key),
+          whole: named.some((q) => isWhole(filterOf(q), it.name)),
+          era: label, auto, autoYear: yearOf(label), years: { jp: yearOf(f.era?.old?.label), ph: yearOf(f.era?.reissue?.label) },
+          origin: flags[it.id] || auto, flag: flags[it.id] || "", nameId: translations[it.name] || "", firstSeen: snap.seen[it.id] || 0,
+        });
+      }
     }
   }
   return {
-    title: filters.yahoo.name,
     items: [...byId.values()],
-    sources: Object.fromEntries(Object.entries(snap.sources).map(([k, s]) => [k, { at: s.at, error: s.error }])),
+    products: products.map((p) => {
+      const sites = Object.entries(snap.stock[p.key] || {});
+      return {
+        key: p.key, name: p.name,
+        at: sites.length ? Math.min(...sites.map(([, s]) => s.at)) : 0,
+        errors: sites.filter(([, s]) => s.error).map(([site, s]) => ({ site, error: s.error })),
+      };
+    }),
     rate: snap.rate,
     nextManual: snap.triedAt + MANUAL_MIN * 60000,
     refreshing: !!running,
@@ -338,9 +379,11 @@ server.on("error", (e) => {
 });
 // --export (GitHub Actions): collect once, write the encrypted site, exit.
 if (process.argv.includes("--export")) {
-  const masks = Object.values(loadFilters()).flatMap((f) => [f.name, ...f.keywords]);
+  const masks = loadProducts().flatMap((p) => [p.name, ...p.mercari.words, ...p.yahoo.words]);
   if (process.env.GITHUB_ACTIONS) for (const v of masks) if (v && v.length > 3) console.log(`::add-mask::${v}`);
-  await exportSite({ snap, doRefresh, view, translations, flags, log });
+  // --no-fetch seals the stored snapshot without contacting any site (for testing)
+  const collect = process.argv.includes("--no-fetch") ? async () => {} : doRefresh;
+  await exportSite({ snap, doRefresh: collect, view, translations, flags, log });
 } else server.listen(PORT, "127.0.0.1", () => {
   log(`Buka http://localhost:${PORT}`);
   openPage();
