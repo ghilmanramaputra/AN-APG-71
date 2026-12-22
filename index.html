@@ -93,6 +93,7 @@
   .price { font:400 30px/1.1 var(--head); color:var(--red); font-variant-numeric:tabular-nums; }
   .ship { align-self:flex-start; border:2px solid var(--blue); border-radius:4px; padding:1px 8px; font-size:11px; font-weight:700; }
   .ship.in { background:var(--blue); color:var(--cream); }
+  .dest { font-size:11px; margin-top:-3px; }
   .name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px; }
   .name:hover { text-decoration:underline; }
   .extra { font-size:11px; font-weight:700; text-transform:uppercase; color:var(--red); }
@@ -175,7 +176,7 @@
   </nav>
   <div id="errors" role="status"></div>
   <main id="list"></main>
-  <footer>Ongkir yang dimaksud adalah ongkir dalam negeri Jepang. Asal ditebak dari judul listing (nomor item atau kata penjual) kecuali kamu tandai sendiri. Judul diterjemahkan otomatis oleh MyMemory. Produk diambil bergiliran agar tidak membebani situs.<span id="onlinenote" hidden> Versi online diperbarui berkala oleh GitHub dan jadwalnya bisa tertunda berjam-jam, jadi lihat waktu di &quot;Terakhir dicek&quot;. Tanda yang dibuat di sini tersimpan di perangkat ini saja.</span></footer>
+  <footer>Ongkir yang dimaksud adalah ongkir dalam negeri Jepang, patokan tujuan Tokyo; ongkir Mercari Shops dan Yahoo Auctions dicek bertahap. Asal ditebak dari judul listing (nomor item atau kata penjual) kecuali kamu tandai sendiri. Judul diterjemahkan otomatis oleh MyMemory. Produk diambil bergiliran agar tidak membebani situs.<span id="onlinenote" hidden> Versi online diperbarui berkala oleh GitHub dan jadwalnya bisa tertunda berjam-jam, jadi lihat waktu di &quot;Terakhir dicek&quot;. Tanda yang dibuat di sini tersimpan di perangkat ini saja.</span></footer>
   </div>
 </div>
 <script>
@@ -226,8 +227,12 @@ function card(it) {
   if (it.source === "auction") body.append(el("div", "kind", it.auction ? "Harga lelang saat ini" : "Harga beli langsung"));
   body.append(el("div", "price", rp(it.price)));
   const ship = shipKey(it);
+  // 着払い: an ordinary Mercari listing where the buyer pays the courier on arrival
+  const unstated = it.source === "mercari" && !it.shop ? "(着払い: bayar ke kurir saat barang tiba, nominal tidak dicantumkan)" : "(nominal tidak dicantumkan penjual)";
   body.append(el("span", "ship " + ship, ship === "in" ? "✓ Sudah termasuk ongkir"
-    : ship === "out" ? "Belum termasuk ongkir " + (it.shipFee ? `(+${rp(it.shipFee)} = total ${rp(it.price + it.shipFee)})` : "(nominal belum ada)") : "Ongkir: cek di listing"));
+    : ship === "out" ? "Belum termasuk ongkir " + (it.shipFee ? `(+${rp(it.shipFee)} = total ${rp(it.price + it.shipFee)})` : unstated) : "Ongkir: menunggu dicek"));
+  if (ship === "out" && it.shipFee && (it.shipChecked || it.source === "auction")) body.append(el("div", "dest",
+    "Ongkir ke Tokyo" + (it.shipMax > it.shipMin ? ` · ${rp(it.shipMin)}–${rp(it.shipMax)} tergantung prefektur` : "")));
   const title = link("name");
   title.textContent = $("original").checked ? it.name : it.nameId || it.name;
   title.title = it.name; // the seller's own words, on hover

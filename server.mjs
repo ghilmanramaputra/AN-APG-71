@@ -90,7 +90,7 @@ function era(f, name) { // { label, origin: "jp" (original or Japanese special e
 // ---------- snapshot ----------
 // { stock: { productKey: { mercari|auction|flea: { items, at, error } } }, slot, cool: { host: {until, backoff} },
 //   seen: { id: firstSeenMs }, rate: {sell, asOf, at, src}, triedAt }
-let snap = { stock: {}, slot: 0, cool: {}, seen: {}, rate: null, triedAt: 0 };
+let snap = { stock: {}, slot: 0, ship: {}, cool: {}, seen: {}, rate: null, triedAt: 0 };
 if (existsSync(SNAPSHOT)) try { snap = { ...snap, ...readJson(SNAPSHOT) }; } catch (e) { log(`snapshot rusak, diabaikan: ${e.message}`); }
 
 // ---------- polite requests ----------
@@ -228,6 +228,67 @@ async function searchFlea(keyword) {
   }));
 }
 
+// ---------- shipping details ----------
+// Search results do not say what Mercari Shops charges, and often not what an auction charges. Both
+// sites publish the fee per prefecture for a single item, so it is read once per listing and kept.
+const SHIP_PER_ROUND = 25; // at most this many extra requests per run; the rest wait for the next one
+const SHIP_KEEP = 7 * 86400000;
+const isShop = (it) => it.url.includes("/shops/product/");
+
+async function shopShipping(id) {
+  const url = `https://api.mercari.jp/v1/marketplaces/shops/products/${id}`;
+  const res = await politeFetch(url + "?view=FULL", {
+    headers: { DPoP: await makeDpop(url, "GET"), "X-Platform": "web", "User-Agent": UA },
+  });
+  const d = (await res.json()).productDetail;
+  if (!d?.shippingPayer) throw new Error("format detail Mercari Shops berubah");
+  if (d.shippingPayer.code === "SELLER") return { included: true };
+  const c = d.shippingFeeConfig || {};
+  const tokyo = (c.fees || []).find((x) => String(x.destinationId).endsWith("_TOKYO"));
+  const min = Number(c.minFeePrice || 0), max = Number(c.maxFeePrice || 0);
+  return { included: false, fee: Number(tokyo?.price || min), min, max };
+}
+
+async function auctionShipping(id) {
+  const res = await politeFetch(`https://auctions.yahoo.co.jp/web/api/itempage/v1/shipments/auction/items/${id}?aid=${id}&prefCode=13`,
+    { headers: { "User-Agent": UA, "Accept-Language": "ja" } });
+  const methods = (await res.json()).methods;
+  if (!Array.isArray(methods)) throw new Error("format ongkir Yahoo berubah");
+  const prices = methods.map((m) => Number(m.shippingPrice ?? m.aucShippingPrices?.[0]?.price ?? 0)).filter((v) => v > 0);
+  return { included: false, fee: prices.length ? Math.min(...prices) : 0 };
+}
+
+async function fillShipping() {
+  const need = new Map(), listed = new Set();
+  for (const stock of Object.values(snap.stock)) for (const [site, s] of Object.entries(stock)) for (const it of s.items) {
+    listed.add(it.id);
+    const get = site === "mercari" ? (isShop(it) ? shopShipping : null) : it.ship === false && !it.flea ? auctionShipping : null;
+    if (get && !(Date.now() - snap.ship[it.id]?.at < SHIP_KEEP)) need.set(it.id, { it, get });
+  }
+  for (const id of Object.keys(snap.ship)) if (!listed.has(id)) delete snap.ship[id];
+  const products = loadProducts();
+  const whole = ({ it }) => (products.some((p) => isWhole(p.mercari, it.name)) ? 1 : 0);
+  const queue = [...need.values()].sort((a, b) => whole(b) - whole(a) || b.it.listed - a.it.listed).slice(0, SHIP_PER_ROUND);
+  let done = 0, failed = 0;
+  for (const { it, get } of queue) {
+    try { snap.ship[it.id] = { ...(await get(it.id)), at: Date.now() }; done++; }
+    catch (e) {
+      if (e instanceof Cooldown) { log(`ongkir: ${e.message}`); break; }
+      if (e.message === "HTTP 404") snap.ship[it.id] = { at: Date.now() }; // sold or removed
+      else { failed++; log(`ongkir: ${e.message}`); }
+    }
+  }
+  if (need.size) log(`ongkir: ${done} dicek, ${failed} gagal, ${need.size - done} menunggu`);
+}
+
+// The stored listing with what its detail said.
+function withShipping(it) {
+  const d = snap.ship[it.id];
+  if (!d || d.included === undefined) return it;
+  if (d.included) return { ...it, ship: true, shipFee: 0 };
+  return { ...it, ship: false, shipFee: d.fee || it.shipFee || 0, shipMin: d.min || 0, shipMax: d.max || 0, shipChecked: true };
+}
+
 // ---------- rupiah ----------
 async function refreshRate() {
   if (snap.rate && snap.rate.src === "bca" && Date.now() - snap.rate.at < 3600 * 1000) return;
@@ -286,6 +347,8 @@ async function doRefresh() {
     }
   }));
 
+  await fillShipping();
+
   const now = Date.now();
   const firstRun = !Object.keys(snap.seen).length;
   for (const stock of Object.values(snap.stock)) for (const s of Object.values(stock)) for (const it of s.items) snap.seen[it.id] ??= firstRun ? 0 : now;
@@ -315,7 +378,7 @@ function view() {
         const f = filterOf(named[0]);
         const { label, origin: auto } = era(f, it.name);
         byId.set(it.id, {
-          ...it, source, products: named.map((q) => q.key),
+          ...withShipping(it), source, shop: isShop(it), products: named.map((q) => q.key),
           whole: named.some((q) => isWhole(filterOf(q), it.name)),
           era: label, auto, autoYear: yearOf(label), years: { jp: yearOf(f.era?.old?.label), ph: yearOf(f.era?.reissue?.label) },
           origin: flags[it.id] || auto, flag: flags[it.id] || "", nameId: translations[it.name] || "", firstSeen: snap.seen[it.id] || 0,
