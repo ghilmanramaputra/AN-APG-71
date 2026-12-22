@@ -230,9 +230,10 @@ function card(it) {
   // 着払い: an ordinary Mercari listing where the buyer pays the courier on arrival
   const unstated = it.source === "mercari" && !it.shop ? "(着払い: bayar ke kurir saat barang tiba, nominal tidak dicantumkan)" : "(nominal tidak dicantumkan penjual)";
   body.append(el("span", "ship " + ship, ship === "in" ? "✓ Sudah termasuk ongkir"
-    : ship === "out" ? "Belum termasuk ongkir " + (it.shipFee ? `(+${rp(it.shipFee)} = total ${rp(it.price + it.shipFee)})` : unstated) : "Ongkir: menunggu dicek"));
-  if (ship === "out" && it.shipFee && (it.shipChecked || it.source === "auction")) body.append(el("div", "dest",
-    "Ongkir ke Tokyo" + (it.shipMax > it.shipMin ? ` · ${rp(it.shipMin)}–${rp(it.shipMax)} tergantung prefektur` : "")));
+    : ship === "out" ? "Belum termasuk ongkir " + (it.shipFee ? `(+${rp(it.shipFee)} = total ${rp(it.price + it.shipFee)})` : unstated) : it.shipChecked ? "Ongkir: cek di listing" : "Ongkir: menunggu dicek"));
+  if (ship === "out" && it.shipFee && it.shipChecked) body.append(el("div", "dest",
+    "Ongkir ke Tokyo" + (it.shipMax > it.shipMin ? ` · ${rp(it.shipMin)}–${rp(it.shipMax)} tergantung tujuan` : "")));
+  if (ship === "in" && it.shipMax) body.append(el("div", "dest", `Gratis ke Tokyo · sampai ${rp(it.shipMax)} untuk wilayah tertentu`));
   const title = link("name");
   title.textContent = $("original").checked ? it.name : it.nameId || it.name;
   title.title = it.name; // the seller's own words, on hover

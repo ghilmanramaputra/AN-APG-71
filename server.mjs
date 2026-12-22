@@ -233,6 +233,7 @@ async function searchFlea(keyword) {
 // sites publish the fee per prefecture for a single item, so it is read once per listing and kept.
 const SHIP_PER_ROUND = 25; // at most this many extra requests per run; the rest wait for the next one
 const SHIP_KEEP = 7 * 86400000;
+const SHIP_VERSION = 2; // raise when the reading of a detail changes, so stored answers are read again
 const isShop = (it) => it.url.includes("/shops/product/");
 
 async function shopShipping(id) {
@@ -244,9 +245,12 @@ async function shopShipping(id) {
   if (!d?.shippingPayer) throw new Error("format detail Mercari Shops berubah");
   if (d.shippingPayer.code === "SELLER") return { included: true };
   const c = d.shippingFeeConfig || {};
-  const tokyo = (c.fees || []).find((x) => String(x.destinationId).endsWith("_TOKYO"));
+  // Shops set fees per prefecture (Tokyo) or per region (Kanto). A fee of 0 there is free shipping.
+  const tokyo = (c.fees || []).find((x) => /_(TOKYO|KANTO)$/.test(x.destinationId));
   const min = Number(c.minFeePrice || 0), max = Number(c.maxFeePrice || 0);
-  return { included: false, fee: Number(tokyo?.price || min), min, max };
+  if (!tokyo && !max) return { unknown: true };
+  const fee = Number(tokyo ? tokyo.price : min || max);
+  return { included: fee === 0, fee, min, max };
 }
 
 async function auctionShipping(id) {
@@ -262,8 +266,11 @@ async function fillShipping() {
   const need = new Map(), listed = new Set();
   for (const stock of Object.values(snap.stock)) for (const [site, s] of Object.entries(stock)) for (const it of s.items) {
     listed.add(it.id);
-    const get = site === "mercari" ? (isShop(it) ? shopShipping : null) : it.ship === false && !it.flea ? auctionShipping : null;
-    if (get && !(Date.now() - snap.ship[it.id]?.at < SHIP_KEEP)) need.set(it.id, { it, get });
+    // an auction part that already has a fee from the search is not worth a request
+    const auction = it.ship === false && !it.flea && (!it.shipFee || loadProducts().some((p) => isWhole(p.yahoo, it.name)));
+    const get = site === "mercari" ? (isShop(it) ? shopShipping : null) : auction ? auctionShipping : null;
+    const d = snap.ship[it.id];
+    if (get && !(d?.v === SHIP_VERSION && Date.now() - d.at < SHIP_KEEP)) need.set(it.id, { it, get });
   }
   for (const id of Object.keys(snap.ship)) if (!listed.has(id)) delete snap.ship[id];
   const products = loadProducts();
@@ -271,10 +278,10 @@ async function fillShipping() {
   const queue = [...need.values()].sort((a, b) => whole(b) - whole(a) || b.it.listed - a.it.listed).slice(0, SHIP_PER_ROUND);
   let done = 0, failed = 0;
   for (const { it, get } of queue) {
-    try { snap.ship[it.id] = { ...(await get(it.id)), at: Date.now() }; done++; }
+    try { snap.ship[it.id] = { ...(await get(it.id)), v: SHIP_VERSION, at: Date.now() }; done++; }
     catch (e) {
       if (e instanceof Cooldown) { log(`ongkir: ${e.message}`); break; }
-      if (e.message === "HTTP 404") snap.ship[it.id] = { at: Date.now() }; // sold or removed
+      if (e.message === "HTTP 404") snap.ship[it.id] = { v: SHIP_VERSION, at: Date.now() }; // sold or removed
       else { failed++; log(`ongkir: ${e.message}`); }
     }
   }
@@ -284,8 +291,9 @@ async function fillShipping() {
 // The stored listing with what its detail said.
 function withShipping(it) {
   const d = snap.ship[it.id];
+  if (d?.unknown) return { ...it, ship: null, shipChecked: true };
   if (!d || d.included === undefined) return it;
-  if (d.included) return { ...it, ship: true, shipFee: 0 };
+  if (d.included) return { ...it, ship: true, shipFee: 0, shipMax: d.max || 0, shipChecked: true };
   return { ...it, ship: false, shipFee: d.fee || it.shipFee || 0, shipMin: d.min || 0, shipMax: d.max || 0, shipChecked: true };
 }
 
