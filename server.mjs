@@ -20,7 +20,7 @@ const PORT = Number(process.env.PORT || 4815);
 const REFRESH_MIN = 30;
 // Searched products, the main one first. Each run fetches the main one plus ONE of the others in turn,
 // so the sites never get every product at once. To add one, list its key here.
-const ENABLED = ["bb", "vg"];
+const ENABLED = ["bb", "vg", "p1", "p2"];
 const MANUAL_MIN = 10;
 const SNAPSHOT = join(DIR, "snapshot.json");
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
@@ -34,7 +34,7 @@ const log = (m) => console.log(`[${new Date().toLocaleString("id-ID")}] ${m}`);
 function readConfigs() {
   if (process.env.WATCH_CONFIG) return JSON.parse(Buffer.from(process.env.WATCH_CONFIG.trim(), "base64").toString("utf8"));
   const paths = readJson(join(DIR, "paths.json"));
-  return { mercari: readJson(paths.mercari), yahoo: readJson(paths.yahoo) };
+  return { mercari: readJson(paths.mercari), yahoo: readJson(paths.yahoo), more: paths.more && readJson(paths.more) };
 }
 const norm = (s) => (s || "").normalize("NFKC").toLowerCase().replace(/[\s\-_.・]/g, "");
 
@@ -46,19 +46,31 @@ const make = (c) => ({
   partExclude: (c.lowExclude || c.partExclude || []).map(norm),
   partKeep: (c.lowKeep || c.partKeep || []).map(norm),
   partWord: norm(c.lowPartWord || c.partWord || ""), wholeWord: norm(c.lowWholeWord || c.wholeWord || ""),
+  drop: (c.drop || []).map(norm), // a title with one of these is another product: not listed at all
 });
 
 // The Yahoo config only covers the main product; the others use their Mercari entry everywhere.
 function loadProducts() {
-  const { mercari: m, yahoo: y } = readConfigs();
+  const { mercari: m, yahoo: y, more } = readConfigs();
   const list = m.products || [m];
+  // Products of the third watcher: its own excludes remove a listing (Premium series, other cars);
+  // what counts as a part follows the second product's rules.
+  const parts = list[1] || {};
+  for (const p of more?.products || []) list.push({
+    key: p.key, name: p.name, keywords: p.keywords, mustMatch: p.mustMatch,
+    drop: [...(more.excludeAll || []), ...(p.exclude || [])],
+    lowExclude: parts.lowExclude, lowKeep: parts.lowKeep, lowPartWord: parts.lowPartWord, lowWholeWord: parts.lowWholeWord,
+  });
   return ENABLED.map((key, n) => {
     const c = list.find((p, i) => p.key === key || (i === 0 && !p.key && n === 0));
     return c && { key, name: c.name || c.productName, mercari: make(c), yahoo: make(n === 0 ? y : c) };
   }).filter(Boolean);
 }
 
-const mentions = (f, name) => f.must.some((x) => norm(name).includes(x));
+const mentions = (f, name) => {
+  const n = norm(name);
+  return f.must.some((x) => n.includes(x)) && !f.drop.some((x) => n.includes(x));
+};
 // Complete car only: same rule as the watchers.
 function isWhole(f, name) {
   let n = norm(name);
