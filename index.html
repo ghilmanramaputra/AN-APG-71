@@ -185,6 +185,7 @@
       </select>
       <label class="check"><input type="checkbox" id="whole" checked> Mobil utuh saja</label>
       <label class="check"><input type="checkbox" id="original"> Judul asli (Jepang)</label>
+      <button id="showhidden" aria-pressed="false" hidden></button>
       <button id="refresh">Perbarui sekarang</button>
       <button id="lockagain" hidden>Kunci</button>
     </div>
@@ -192,7 +193,7 @@
   <div id="errors" role="status"></div>
   <main id="list"></main>
   <dialog id="detail" aria-label="Detail listing"></dialog>
-  <footer>Foto dan deskripsi diambil bertahap. Ongkir yang dimaksud adalah ongkir dalam negeri Jepang, patokan tujuan Tokyo; ongkir Mercari Shops dan Yahoo Auctions dicek bertahap. Asal ditebak dari judul listing (nomor item atau kata penjual) kecuali kamu tandai sendiri. Judul diterjemahkan otomatis oleh MyMemory. Produk diambil bergiliran agar tidak membebani situs.<span id="onlinenote" hidden> Versi online diperbarui berkala oleh GitHub dan jadwalnya bisa tertunda berjam-jam, jadi lihat waktu di &quot;Terakhir dicek&quot;. Tanda yang dibuat di sini tersimpan di perangkat ini saja.</span></footer>
+  <footer>Foto dan deskripsi diambil bertahap. Ongkir yang dimaksud adalah ongkir dalam negeri Jepang, patokan tujuan Tokyo; ongkir Mercari Shops dan Yahoo Auctions dicek bertahap. Asal ditebak dari judul listing (nomor item atau kata penjual) kecuali kamu tandai sendiri. Judul diterjemahkan otomatis oleh MyMemory. Produk diambil bergiliran agar tidak membebani situs.<span id="onlinenote" hidden> Versi online diperbarui berkala oleh GitHub dan jadwalnya bisa tertunda berjam-jam, jadi lihat waktu di &quot;Terakhir dicek&quot;. Tanda dan hapus yang dibuat di sini tersimpan di perangkat ini saja.</span></footer>
   </div>
 </div>
 <script>
@@ -207,6 +208,7 @@ const FILTERS = {
 const ORIGIN = { jp:"Jepang", ph:"Filipina", unknown:"Belum jelas" };
 const $ = (id) => document.getElementById(id);
 let data = null;
+let showHidden = false; // the list of removed listings, to take one back
 const chosen = { product:"all", source:"all", origin:"all", sale:"all", ship:"all" };
 
 // Titles come from strangers: always textContent, never innerHTML.
@@ -340,7 +342,9 @@ function card(it) {
   const actions = el("div", "actions");
   const more = el("button", "", it.photos?.length > 1 ? `${it.photos.length} foto` : "Detail");
   more.onclick = () => openDetail(it);
-  actions.append(copyButton(it.url), more);
+  const drop = el("button", "", it.hidden ? "Kembalikan" : "Hapus");
+  drop.onclick = () => hide(it.id, !it.hidden);
+  actions.append(copyButton(it.url), more, drop);
   body.append(when, actions, flags);
   box.append(shot, body);
   return box;
@@ -363,11 +367,35 @@ async function flag(id, origin) {
   }
 }
 
+// Removing only hides it from the radar; the listing on the site is not touched.
+async function hide(id, on) {
+  if (ONLINE) {
+    localStorage.setItem("hidden", JSON.stringify({ ...localHidden(), [id]: on }));
+    applyFlags();
+    render();
+    return;
+  }
+  try {
+    const r = await fetch("/api/hide", { method:"POST", body: JSON.stringify({ id, hide: on }) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    data = await r.json();
+    render();
+  } catch (e) {
+    $("errors").textContent = "Gagal menghapus: " + e.message;
+  }
+}
+
 function render() {
   if (!data || !data.rate) return;
   FILTERS.product = Object.fromEntries([["all", "Semua"], ...data.products.map((p) => [p.key, p.name])]);
   const onlyWhole = $("whole").checked, now = Date.now();
-  const pool = data.items.filter((it) => (!onlyWhole || it.whole) && (!it.end || it.end > now));
+  const live = data.items.filter((it) => !it.end || it.end > now);
+  const removed = live.filter((it) => it.hidden).length;
+  if (!removed) showHidden = false;
+  $("showhidden").hidden = !removed;
+  $("showhidden").textContent = showHidden ? "← Kembali ke listing" : `Dihapus (${removed})`;
+  $("showhidden").setAttribute("aria-pressed", String(showHidden));
+  const pool = live.filter((it) => showHidden ? it.hidden : !it.hidden && (!onlyWhole || it.whole));
   for (const [group, options] of Object.entries(FILTERS)) {
     // Each count follows the other filters, so it says what a click will show.
     const others = pool.filter((it) => Object.keys(FILTERS).every((g) => g === group || matches(it, g, chosen[g])));
@@ -407,11 +435,14 @@ function render() {
 // ---------- this PC: the local server answers. Online: an encrypted file, opened with the passcode ----------
 const ONLINE = !!window.ONLINE;
 const localFlags = () => JSON.parse(localStorage.getItem("flags") || "{}");
+const localHidden = () => JSON.parse(localStorage.getItem("hidden") || "{}");
 // A flag made on this device wins over the uploaded one; "" means "removed here".
 function applyFlags() {
-  const mine = localFlags();
+  const mine = localFlags(), gone = localHidden();
   for (const it of data.items) {
     it.uploaded ??= it.flag;
+    it.uploadedHidden ??= !!it.hidden;
+    it.hidden = gone[it.id] ?? it.uploadedHidden;
     it.flag = mine[it.id] ?? it.uploaded;
     it.origin = it.flag || it.auto;
   }
@@ -495,6 +526,7 @@ $("lock").onsubmit = async (event) => {
   } catch (e) { $("lockmsg").textContent = "Gagal membuka: " + e.message; }
 };
 $("detail").onclick = (e) => { if (e.target === $("detail")) $("detail").close(); }; // click outside
+$("showhidden").onclick = () => { showHidden = !showHidden; render(); };
 $("lockagain").onclick = async () => { await vault("readwrite", (s) => s.delete("key")); location.reload(); }; // reload leaves nothing readable behind
 $("sort").onchange = $("whole").onchange = $("original").onchange = render;
 $("refresh").onclick = () => { $("refresh").disabled = true; $("refresh").textContent = "Memperbarui…"; load("POST"); };

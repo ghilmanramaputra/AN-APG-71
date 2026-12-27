@@ -11,9 +11,9 @@ import { exec } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { flags, setFlag, translations, translate } from "./extras.mjs";
+import { flags, setFlag, hidden, setHidden, translations, translate } from "./extras.mjs";
 import { exportSite } from "./export.mjs";
-import { syncFlags } from "./sync.mjs";
+import { syncSecret } from "./sync.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4815);
@@ -298,6 +298,7 @@ async function fillDetails() {
 
   const jobs = [];
   for (const it of listed.values()) {
+    if (hidden[it.id]) continue; // removed by hand: no more requests for it
     const whole = products.some((p) => isWhole(p.mercari, it.name)) ? 1 : 0;
     const d = snap.ship[it.id];
     const fresh = d?.v === SHIP_VERSION && Date.now() - d.at < SHIP_KEEP;
@@ -413,7 +414,7 @@ async function doRefresh() {
 function translateTitles() {
   // each car's Japanese name is put in Latin letters first, longest spelling first
   const fix = loadProducts().flatMap((p) => p.yahoo.kana.map((k) => [k, p.name])).sort((a, b) => b[0].length - a[0].length);
-  return translate(view().items.sort((a, b) => b.whole - a.whole || b.listed - a.listed).map((i) => i.name), log, fix);
+  return translate(view().items.filter((i) => !i.hidden).sort((a, b) => b.whole - a.whole || b.listed - a.listed).map((i) => i.name), log, fix);
 }
 
 // What the page gets: listings merged by ID, each with the products it names, filter verdict and era.
@@ -433,7 +434,7 @@ function view() {
         const info = snap.detail[it.id];
         byId.set(it.id, {
           ...withShipping(it), photos: info?.photos || [], desc: info?.desc || "", cond: info?.cond || "",
-          checked: snap.stock[p.key][site].at, source, shop: isShop(it), products: named.map((q) => q.key),
+          checked: snap.stock[p.key][site].at, hidden: !!hidden[it.id], source, shop: isShop(it), products: named.map((q) => q.key),
           whole: named.some((q) => isWhole(filterOf(q), it.name)),
           era: label, auto, autoYear: yearOf(label), years: { jp: yearOf(f.era?.old?.label), ph: yearOf(f.era?.reissue?.label) },
           origin: flags[it.id] || auto, flag: flags[it.id] || "", nameId: translations[it.name] || "", firstSeen: snap.seen[it.id] || 0,
@@ -474,7 +475,16 @@ const server = createServer(async (req, res) => {
       const { id, origin } = JSON.parse(body);
       if (!/^[A-Za-z0-9]{5,40}$/.test(id) || !["jp", "ph", ""].includes(origin)) return send(400, "text/plain", "bad flag");
       setFlag(id, origin);
-      syncFlags(flags, log);
+      syncSecret("SITE_FLAGS", flags, log);
+      return send(200, "application/json", JSON.stringify(view()));
+    }
+    if (path === "/api/hide" && req.method === "POST") {
+      let body = "";
+      for await (const chunk of req) if ((body += chunk).length > 500) return send(413, "text/plain", "too large");
+      const { id, hide } = JSON.parse(body);
+      if (!/^[A-Za-z0-9]{5,40}$/.test(id) || typeof hide !== "boolean") return send(400, "text/plain", "bad request");
+      setHidden(id, hide);
+      syncSecret("SITE_HIDDEN", hidden, log);
       return send(200, "application/json", JSON.stringify(view()));
     }
     if (path === "/api/refresh" && req.method === "POST") {
@@ -501,7 +511,7 @@ if (process.argv.includes("--export")) {
   if (process.env.GITHUB_ACTIONS) for (const v of masks) if (v && v.length > 3) console.log(`::add-mask::${v}`);
   // --no-fetch seals the stored snapshot without contacting any site (for testing)
   const collect = process.argv.includes("--no-fetch") ? async () => {} : doRefresh;
-  await exportSite({ snap, doRefresh: collect, view, translations, flags, log });
+  await exportSite({ snap, doRefresh: collect, view, translations, flags, hidden, log });
 } else server.listen(PORT, "127.0.0.1", () => {
   log(`Buka http://localhost:${PORT}`);
   openPage();

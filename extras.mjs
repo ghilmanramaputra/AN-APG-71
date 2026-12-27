@@ -25,6 +25,15 @@ export function setFlag(id, origin) {
   save("flags.json", flags);
 }
 
+// ---------- listings removed by hand ----------
+// hidden.json: listing id -> when it was removed. Removed listings are not shown or looked up again.
+export const hidden = load("hidden.json");
+export function setHidden(id, on) {
+  if (on) hidden[id] = Date.now();
+  else delete hidden[id];
+  save("hidden.json", hidden);
+}
+
 // ---------- translation ----------
 // MyMemory's free public API: no key, a few thousand characters a day. Only listing titles are sent.
 // Each title is translated once and cached; until then the page shows the Japanese title.

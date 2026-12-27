@@ -45,6 +45,7 @@ jobs:
           WATCH_CONFIG: ${{ secrets.WATCH_CONFIG }}
           SITE_PASSCODE: ${{ secrets.SITE_PASSCODE }}
           SITE_FLAGS: ${{ secrets.SITE_FLAGS }}
+          SITE_HIDDEN: ${{ secrets.SITE_HIDDEN }}
           SITE_SEED: ${{ secrets.SITE_SEED }}
         run: node server.mjs --export
 
