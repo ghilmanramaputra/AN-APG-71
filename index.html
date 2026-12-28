@@ -205,7 +205,7 @@ const ago = (t) => {
 };
 const originLabel = (it) => {
   const year = it.origin === "unknown" ? "" : it.flag ? it.years[it.origin] : it.autoYear;
-  return ORIGIN[it.origin] + (year ? " · " + year : "") + (it.flag ? " (tandaimu)" : "");
+  return ORIGIN[it.origin] + (year ? " · " + year : "");
 };
 function shipNote(it) {
   if (it.ship === true) return "✓ Sudah termasuk ongkir" + (it.shipMax ? ` ke Tokyo (sampai ${rp(it.shipMax)} untuk wilayah tertentu)` : "");
