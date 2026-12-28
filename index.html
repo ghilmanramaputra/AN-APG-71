@@ -119,7 +119,7 @@
   .thumbs button { flex:none; width:66px; height:66px; padding:0; overflow:hidden; }
   .thumbs button[aria-pressed="true"] { border-color:var(--red); border-width:4px; }
   .thumbs img { width:100%; height:100%; object-fit:cover; display:block; }
-  .desc { white-space:pre-wrap; overflow-wrap:anywhere; border:2px dashed var(--blue); border-radius:6px; padding:10px; font-size:13px; }
+  .desc { margin-top:6px; white-space:pre-wrap; overflow-wrap:anywhere; border:2px dashed var(--blue); border-radius:6px; padding:10px; font-size:13px; }
   .note { font-size:12px; font-weight:700; overflow-wrap:anywhere; white-space:pre-line; }
 </style>
 </head>
@@ -169,7 +169,7 @@
   <div id="errors" role="status"></div>
   <main id="list"></main>
   <dialog id="detail" aria-label="Detail listing"></dialog>
-  <footer>Foto dan deskripsi diambil bertahap. Ongkir yang dimaksud adalah ongkir dalam negeri Jepang, patokan tujuan Tokyo; ongkir Mercari Shops dan Yahoo Auctions dicek bertahap. Asal ditebak dari judul listing (nomor item atau kata penjual) kecuali kamu tandai sendiri. Judul diterjemahkan otomatis oleh MyMemory. Produk diambil bergiliran agar tidak membebani situs.<span id="onlinenote" hidden> Versi online diperbarui berkala oleh GitHub dan jadwalnya bisa tertunda berjam-jam, jadi lihat waktu di &quot;Terakhir dicek&quot;. Tanda dan hapus yang dibuat di sini tersimpan di perangkat ini saja.</span></footer>
+  <footer>Foto dan deskripsi diambil bertahap. Ongkir yang dimaksud adalah ongkir dalam negeri Jepang, patokan tujuan Tokyo; ongkir Mercari Shops dan Yahoo Auctions dicek bertahap. Asal ditebak dari judul listing (nomor item atau kata penjual) kecuali kamu tandai sendiri. Judul diterjemahkan otomatis oleh MyMemory, deskripsi oleh Google Translate saat detail dibuka. Produk diambil bergiliran agar tidak membebani situs.<span id="onlinenote" hidden> Versi online diperbarui berkala oleh GitHub dan jadwalnya bisa tertunda berjam-jam, jadi lihat waktu di &quot;Terakhir dicek&quot;. Tanda dan hapus yang dibuat di sini tersimpan di perangkat ini saja.</span></footer>
   </div>
 </div>
 <script>
@@ -236,6 +236,61 @@ function outLink(url, text) {
 }
 const photo = (src, cls) => { const i = el("img", cls); i.referrerPolicy = "no-referrer"; i.loading = "lazy"; i.alt = "Foto listing"; i.src = src; return i; };
 
+// ---------- description in Indonesian ----------
+// Translated when a detail is opened, from this device, by Google Translate's free web address (no key,
+// not a guaranteed service). Only the seller's public text is sent. The result is kept in this browser.
+async function toIndonesian(text) {
+  const parts = [""];
+  for (const line of text.split("\n")) {
+    for (let i = 0; i === 0 || i < line.length; i += 900) {
+      const piece = line.slice(i, i + 900);
+      if (parts.at(-1).length + piece.length > 900) parts.push(piece);
+      else parts[parts.length - 1] += (parts.at(-1) ? "\n" : "") + piece;
+    }
+  }
+  const out = [];
+  for (const part of parts.filter((p) => p.trim())) {
+    const r = await fetch("https://translate.googleapis.com/translate_a/single?client=gtx&sl=ja&tl=id&dt=t&q=" + encodeURIComponent(part), { referrerPolicy: "no-referrer", signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    out.push((await r.json())[0].map((x) => x[0]).join(""));
+  }
+  return out.join("\n");
+}
+const savedText = () => { try { return JSON.parse(localStorage.getItem("desc") || "{}"); } catch { return {}; } };
+
+function description(it) {
+  const wrap = el("div"), box = el("div", "desc"), swapText = el("button", "");
+  let indo = savedText()[it.id]?.[0] === it.desc ? savedText()[it.id][1] : "", japanese = false;
+  const show = () => {
+    box.textContent = japanese || !indo ? it.desc : indo;
+    swapText.textContent = japanese ? "Lihat terjemahan" : "Lihat teks Jepang";
+    swapText.hidden = !indo;
+  };
+  const run = async () => {
+    status.hidden = false;
+    status.textContent = "Menerjemahkan deskripsi…";
+    retry.hidden = true;
+    try {
+      indo = await toIndonesian(it.desc);
+      // only the latest 150 are kept, so the browser's storage does not fill up
+      try { localStorage.setItem("desc", JSON.stringify(Object.fromEntries([...Object.entries(savedText()).filter(([id]) => id !== it.id), [it.id, [it.desc, indo]]].slice(-150)))); } catch {}
+      status.hidden = true;
+      show();
+    } catch {
+      status.textContent = "Terjemahan gagal, teks asli ditampilkan.";
+      retry.hidden = false;
+    }
+  };
+  const status = el("div", "note"), retry = el("button", "", "Coba terjemahkan lagi");
+  status.hidden = retry.hidden = true;
+  swapText.onclick = () => { japanese = !japanese; show(); };
+  retry.onclick = run;
+  wrap.append(status, retry, swapText, box);
+  show();
+  if (!indo) run();
+  return wrap;
+}
+
 // it: a listing, or { pending:true, ... } for one the radar has not collected yet (opened from a notification)
 function openDetail(it) {
   const sheet = el("div", "sheet");
@@ -272,7 +327,6 @@ function openDetail(it) {
     if (it.auction) sheet.append(el("div", "note", `Lelang · ${it.bids} bid · tutup ${day(it.end)}, ${clock(it.end)}` + (it.buyNow ? " · BIN " + rp(it.buyNow) : "")));
     sheet.append(el("div", "price", rp(it.price)), el("div", "note", "¥" + it.price.toLocaleString("id-ID") + " · " + shipNote(it)));
     if (it.cond) sheet.append(el("div", "note", "Kondisi: " + (CONDITION[it.cond] || it.cond)));
-    if (it.desc) actions.append(outLink("https://translate.google.com/?sl=ja&tl=id&op=translate&text=" + encodeURIComponent(it.desc.slice(0, 1500)), "Terjemahkan deskripsi"));
     const drop = el("button", "", it.hidden ? "Kembalikan" : "Hapus");
     drop.onclick = () => { $("detail").close(); hide(it.id, !it.hidden); };
     actions.append(drop);
@@ -287,7 +341,7 @@ function openDetail(it) {
     }));
     sheet.append(flags);
     sheet.append(el("div", "note", (it.listed ? `Diunggah ${day(it.listed)}, ${clock(it.listed)}. ` : "") + (it.checked ? `Harga dicek ${day(it.checked)}, ${clock(it.checked)}. ` : "") + "Harga, bid, atau ketersediaan bisa sudah berubah."));
-    if (it.desc) sheet.append(el("div", "desc", it.desc));
+    if (it.desc) sheet.append(description(it));
   }
 
   $("detail").replaceChildren(sheet);
