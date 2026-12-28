@@ -102,7 +102,7 @@ function era(f, name) { // { label, origin: "jp" (original or Japanese special e
 // ---------- snapshot ----------
 // { stock: { productKey: { mercari|auction|flea: { items, at, error } } }, slot, cool: { host: {until, backoff} },
 //   seen: { id: firstSeenMs }, rate: {sell, asOf, at, src}, triedAt }
-let snap = { stock: {}, slot: 0, ship: {}, detail: {}, cool: {}, seen: {}, rate: null, triedAt: 0 };
+let snap = { stock: {}, slot: 0, ship: {}, detail: {}, sold: {}, cool: {}, seen: {}, rate: null, triedAt: 0 };
 if (existsSync(SNAPSHOT)) try { snap = { ...snap, ...readJson(SNAPSHOT) }; } catch (e) { log(`snapshot rusak, diabaikan: ${e.message}`); }
 
 // ---------- polite requests ----------
@@ -238,6 +238,56 @@ async function searchFlea(keyword) {
     url: fleaUrl(it.id), thumb: it.thumbnailImageUrl, listed: Date.parse(it.openTime || "") || 0,
     ship: true, // Yahoo!Flea Market: the seller always pays the shipping
   }));
+}
+
+// ---------- finished auctions (market price) ----------
+// Yahoo keeps about half a year of finished auctions. Read once a day per product: the price it ended at
+// is the market price. Flea market sales are left out.
+const SOLD_EVERY = 24 * 3600000;
+const SOLD_KEEP = 180 * 86400000;
+const SOLD_MAX = 150; // per product, the latest ones
+
+async function searchSold(keyword) {
+  const res = await politeFetch(`https://auctions.yahoo.co.jp/closedsearch/closedsearch?p=${encodeURIComponent(keyword)}&s1=end&o1=d&n=100`,
+    { headers: { "User-Agent": UA, "Accept-Language": "ja" } });
+  const items = nextData(await res.text())?.props?.pageProps?.initialState?.search?.items?.listing?.items;
+  if (!Array.isArray(items)) throw new Error("format halaman lelang selesai berubah");
+  return items.filter((it) => !it.isFleamarketItem).map((it) => ({
+    id: String(it.auctionId), name: it.title, price: Number(it.price), bids: Number(it.bidCount || 0),
+    end: Date.parse(it.endTime || "") || 0, thumb: it.imageUrl, ship: !!it.isFreeShipping,
+  }));
+}
+
+async function fillSold(products) {
+  for (const p of products) {
+    const old = snap.sold[p.key];
+    if (old && Date.now() - old.at < SOLD_EVERY) continue;
+    try {
+      const byId = new Map((old?.items || []).map((it) => [it.id, it]));
+      for (const kw of p.yahoo.keywords) for (const it of await searchSold(kw)) byId.set(it.id, it);
+      const items = [...byId.values()].filter((it) => mentions(p.yahoo, it.name) && it.end > Date.now() - SOLD_KEEP)
+        .sort((a, b) => b.end - a.end).slice(0, SOLD_MAX);
+      snap.sold[p.key] = { items, at: Date.now() };
+      log(`terjual ${p.key}: ${items.length}`);
+    } catch (e) { log(`terjual ${p.key}: ${e.message}`); }
+  }
+}
+
+// Several items sold as one lot say nothing about the price of one.
+const BUNDLE = /セット|まとめ|大量|[2-9２-９]\s*(台|点|個|種|箱)/;
+function soldView(products) {
+  const byId = new Map();
+  for (const p of products) for (const it of snap.sold[p.key]?.items || []) {
+    if (byId.has(it.id)) continue;
+    const named = products.filter((q) => mentions(q.yahoo, it.name));
+    if (!named.length || !named.some((q) => isWhole(q.yahoo, it.name))) continue; // parts are not a car's price
+    byId.set(it.id, {
+      ...it, url: `https://auctions.yahoo.co.jp/jp/auction/${it.id}`, products: named.map((q) => q.key),
+      bundle: named.length > 1 || BUNDLE.test(it.name), unbuilt: /未組立|未組み立て|未組立て|未開封|未使用|新品/.test(it.name),
+      nameId: translations[it.name] || "", hidden: !!hidden[it.id],
+    });
+  }
+  return [...byId.values()];
 }
 
 // ---------- item details ----------
@@ -413,6 +463,7 @@ async function doRefresh() {
     }
   }));
 
+  await fillSold(loadProducts());
   await fillDetails();
 
   const now = Date.now();
@@ -426,7 +477,8 @@ async function doRefresh() {
 function translateTitles() {
   // each car's Japanese name is put in Latin letters first, longest spelling first
   const fix = loadProducts().flatMap((p) => p.yahoo.kana.map((k) => [k, p.name])).sort((a, b) => b[0].length - a[0].length);
-  return translate(view().items.filter((i) => !i.hidden).sort((a, b) => b.whole - a.whole || b.listed - a.listed).map((i) => i.name), log, fix);
+  const v = view(); // what is on sale first, finished auctions with what is left of the daily quota
+  return translate([...v.items.filter((i) => !i.hidden).sort((a, b) => b.whole - a.whole || b.listed - a.listed), ...v.sold.filter((i) => !i.hidden)].map((i) => i.name), log, fix);
 }
 
 // What the page gets: listings merged by ID, each with the products it names, filter verdict and era.
@@ -456,6 +508,7 @@ function view() {
   }
   return {
     items: [...byId.values()],
+    sold: soldView(products),
     products: products.map((p) => {
       const sites = Object.entries(snap.stock[p.key] || {});
       return {
