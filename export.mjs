@@ -9,7 +9,7 @@ import { seal, unseal } from "./vault.mjs";
 const DIR = dirname(fileURLToPath(import.meta.url));
 const fromSecret = (s) => JSON.parse(gunzipSync(Buffer.from(s, "base64")).toString("utf8"));
 
-export async function exportSite({ snap, doRefresh, view, translations, flags, hidden, log }) {
+export async function exportSite({ snap, doRefresh, view, translations, flags, hidden, icons, log }) {
   const passcode = process.env.SITE_PASSCODE || "";
   if (passcode.length < 14) throw new Error("SITE_PASSCODE harus minimal 14 karakter");
 
@@ -26,6 +26,8 @@ export async function exportSite({ snap, doRefresh, view, translations, flags, h
   if (process.env.SITE_SEED) for (const [k, v] of Object.entries(fromSecret(process.env.SITE_SEED))) translations[k] ??= v;
   if (process.env.SITE_FLAGS) Object.assign(flags, fromSecret(process.env.SITE_FLAGS));
   if (process.env.SITE_HIDDEN) Object.assign(hidden, fromSecret(process.env.SITE_HIDDEN));
+
+  if (process.env.SITE_ICONS) Object.assign(icons, fromSecret(process.env.SITE_ICONS));
 
   await doRefresh();
   const box = await seal({ view: view(), state: snap, tr: translations }, passcode, salt);

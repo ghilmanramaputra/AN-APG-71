@@ -11,7 +11,7 @@ import { exec } from "node:child_process";
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { flags, setFlag, hidden, setHidden, translations, translate } from "./extras.mjs";
+import { flags, setFlag, hidden, setHidden, translations, translate, icons } from "./extras.mjs";
 import { exportSite } from "./export.mjs";
 import { syncSecret } from "./sync.mjs";
 
@@ -459,7 +459,7 @@ function view() {
     products: products.map((p) => {
       const sites = Object.entries(snap.stock[p.key] || {});
       return {
-        key: p.key, name: p.name,
+        key: p.key, name: p.name, icon: icons[p.key] || "",
         at: sites.length ? Math.min(...sites.map(([, s]) => s.at)) : 0,
         errors: sites.filter(([, s]) => s.error).map(([site, s]) => ({ site, error: s.error })),
       };
@@ -523,7 +523,7 @@ if (process.argv.includes("--export")) {
   if (process.env.GITHUB_ACTIONS) for (const v of masks) if (v && v.length > 3) console.log(`::add-mask::${v}`);
   // --no-fetch seals the stored snapshot without contacting any site (for testing)
   const collect = process.argv.includes("--no-fetch") ? async () => {} : doRefresh;
-  await exportSite({ snap, doRefresh: collect, view, translations, flags, hidden, log });
+  await exportSite({ snap, doRefresh: collect, view, translations, flags, hidden, icons, log });
 } else server.listen(PORT, "127.0.0.1", () => {
   log(`Buka http://localhost:${PORT}`);
   openPage();

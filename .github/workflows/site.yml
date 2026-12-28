@@ -47,6 +47,7 @@ jobs:
           SITE_FLAGS: ${{ secrets.SITE_FLAGS }}
           SITE_HIDDEN: ${{ secrets.SITE_HIDDEN }}
           SITE_SEED: ${{ secrets.SITE_SEED }}
+          SITE_ICONS: ${{ secrets.SITE_ICONS }}
         run: node server.mjs --export
 
       # one commit without history, so the repository does not grow with every build

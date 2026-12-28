@@ -22,50 +22,43 @@
   .wrap { max-width:1240px; margin:0 auto; padding:14px; }
   [hidden] { display:none !important; }
 
-  /* ---------- poster header ---------- */
-  .hero { display:grid; gap:10px; grid-template-columns:minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr); }
-  .tile { border:3px solid var(--blue); border-radius:8px; padding:18px; position:relative; overflow:hidden; }
-  .mast { background:var(--blue); color:var(--cream); display:grid; grid-template-columns:auto 1fr; gap:18px; align-items:center; min-height:240px; }
-  .tate { font:400 clamp(30px,4.6vw,56px)/1.05 var(--jp); writing-mode:vertical-rl; letter-spacing:.04em; border-right:3px solid var(--cream); padding-right:14px; align-self:stretch; text-align:center; }
-  h1 { font:400 clamp(44px,7vw,92px)/1.02 var(--head); margin:0; letter-spacing:.01em; text-transform:uppercase; }
-  .sub { font:400 clamp(15px,1.8vw,21px)/1.2 var(--head); letter-spacing:.12em; text-transform:uppercase; margin-top:8px; }
-  .shout { display:inline-block; background:var(--red); color:var(--cream); font:400 clamp(20px,2.6vw,30px)/1.3 var(--jp); padding:4px 14px; border-radius:6px; margin-bottom:10px; }
-  .scope { background:var(--grid), var(--dots), var(--white); display:grid; place-items:center; padding:12px; }
-  .burst { width:min(100%,220px); aspect-ratio:1; background:var(--red); display:grid; place-items:center;
-    clip-path:polygon(50% 0,58% 15%,73% 6%,73% 23%,91% 21%,83% 36%,100% 43%,85% 52%,97% 66%,80% 68%,85% 86%,67% 81%,63% 98%,50% 85%,37% 98%,33% 81%,15% 86%,20% 68%,3% 66%,15% 52%,0 43%,17% 36%,9% 21%,27% 23%,27% 6%,42% 15%); }
-  .dish { width:58%; aspect-ratio:1; border-radius:50%; border:4px solid var(--blue); position:relative; overflow:hidden;
-    background:repeating-radial-gradient(circle, transparent 0 14px, var(--blue) 14px 16px), var(--white); }
-  .dish::before { content:""; position:absolute; inset:0; background:conic-gradient(rgba(27,34,168,.75), transparent 80deg); animation:sweep 4s linear infinite; }
-  .dish::after { content:""; position:absolute; width:12px; height:12px; border-radius:50%; background:var(--red); left:64%; top:28%; box-shadow:-30px 46px 0 -2px var(--red); }
-  @keyframes sweep { to { transform:rotate(360deg); } }
-  .count { background:var(--red); color:var(--cream); border-color:var(--red); display:flex; flex-direction:column; justify-content:space-between; }
-  .label { font:400 22px/1.1 var(--head); letter-spacing:.04em; text-transform:uppercase; }
-  .label small { display:block; font:400 14px/1.6 var(--jp); }
-  #total { font:400 clamp(90px,11vw,150px)/1.05 var(--head); font-variant-numeric:tabular-nums; }
-  .strip { grid-column:1/-1; display:grid; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); gap:10px; }
-  .strip .tile { background:var(--white); font-weight:700; font-size:13px; padding:12px 18px; }
-  .strip .label { font-size:16px; color:var(--red); margin-bottom:6px; }
-  #checks { display:flex; flex-wrap:wrap; gap:4px 24px; font-variant-numeric:tabular-nums; }
+  /* ---------- header ---------- */
+  .top { background:var(--blue); color:var(--cream); border-radius:10px; padding:8px 14px; display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  h1 { font:400 30px/1.1 var(--head); margin:0; text-transform:uppercase; }
+  .shout { display:inline-block; background:var(--red); color:var(--cream); font:400 13px/1.3 var(--jp); padding:2px 8px; border-radius:5px; }
+  .count { text-align:right; font-size:11px; font-weight:700; text-transform:uppercase; }
+  #total { display:block; font:400 34px/1.05 var(--head); font-variant-numeric:tabular-nums; text-transform:none; }
+  .info { margin-top:6px; font-size:12px; }
+  .info summary { cursor:pointer; font-weight:700; }
+  #checks, #rate { display:flex; flex-wrap:wrap; gap:2px 18px; margin-top:4px; font-variant-numeric:tabular-nums; }
 
-  /* ---------- product posters ---------- */
-  #f-product { display:grid; gap:10px; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); margin-top:10px; }
-  #f-product button { border:3px solid var(--blue); border-radius:8px; background:var(--white); color:var(--blue); padding:12px 16px; text-align:left; font:400 clamp(19px,2.4vw,28px)/1.15 var(--head); text-transform:uppercase; letter-spacing:.02em; display:flex; justify-content:space-between; align-items:center; gap:10px; }
-  #f-product button b { font-weight:400; background:var(--blue); color:var(--cream); border-radius:6px; padding:0 10px; }
-  #f-product button[aria-pressed="true"] { background:var(--red); border-color:var(--red); color:var(--cream); }
-  #f-product button[aria-pressed="true"] b { background:var(--cream); color:var(--red); }
+  /* ---------- car icons ---------- */
+  #cars { position:sticky; top:0; z-index:5; background:var(--cream); display:flex; gap:6px; overflow-x:auto; padding:10px 2px 8px; margin-top:4px; border-bottom:3px solid var(--blue); }
+  #cars button { flex:1 0 68px; max-width:104px; border:0; background:none; padding:0; display:grid; justify-items:center; align-content:start; gap:4px; font-size:11px; line-height:1.15; text-align:center; }
+  .ring { position:relative; width:62px; height:62px; border-radius:50%; border:3px solid var(--blue); background:var(--white); display:grid; place-items:center; font:400 20px var(--head); }
+  .ring img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:50%; }
+  .ring b { position:absolute; right:-5px; top:-5px; min-width:22px; padding:0 5px; border-radius:11px; background:var(--blue); color:var(--cream); font:700 11px/20px var(--body); }
+  #cars button[aria-pressed="true"] { background:none; color:var(--red); }
+  #cars button[aria-pressed="true"] .ring { border-color:var(--red); box-shadow:0 0 0 3px var(--red); }
+  #cars button[aria-pressed="true"] .ring b { background:var(--red); }
 
   /* ---------- filters ---------- */
-  .controls { border:3px solid var(--blue); border-radius:8px; background:var(--dots), var(--white); padding:14px 16px; margin-top:10px; display:grid; gap:9px; }
-  .row { display:flex; flex-wrap:wrap; gap:7px; align-items:center; }
-  .row > b { font:400 15px var(--head); letter-spacing:.08em; text-transform:uppercase; background:var(--blue); color:var(--cream); width:84px; text-align:center; border-radius:4px; padding:2px 0; }
-  button, select { font:700 13px var(--body); border-radius:6px; border:2px solid var(--blue); background:var(--white); color:var(--blue); padding:5px 12px; cursor:pointer; }
+  button, select { font:700 13px var(--body); border-radius:6px; border:2px solid var(--blue); background:var(--white); color:var(--blue); padding:6px 12px; cursor:pointer; min-height:36px; }
   button[aria-pressed="true"] { background:var(--blue); color:var(--cream); }
   button:hover:not(:disabled) { border-color:var(--red); }
-  button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible { outline:3px solid var(--red); outline-offset:2px; }
+  button:focus-visible, select:focus-visible, input:focus-visible, a:focus-visible, summary:focus-visible { outline:3px solid var(--red); outline-offset:2px; }
   button:disabled { opacity:.5; cursor:default; }
-  #refresh { background:var(--red); border-color:var(--red); color:var(--cream); margin-left:auto; }
-  label.check { display:flex; gap:7px; align-items:center; font-weight:700; font-size:13px; background:var(--white); padding:2px 6px; border-radius:6px; }
+  .toolbar { display:flex; gap:8px; margin-top:10px; align-items:center; flex-wrap:wrap; }
+  .toolbar #filtertoggle { background:var(--blue); color:var(--cream); }
+  .toolbar select { flex:1; min-width:150px; max-width:260px; }
+  #filters { display:grid; gap:8px; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); margin-top:8px; border:3px solid var(--blue); border-radius:8px; background:var(--white); padding:10px; }
+  #filters label.field { display:grid; gap:3px; font:400 12px var(--head); letter-spacing:.08em; text-transform:uppercase; }
+  #filters select { width:100%; }
+  #filters select.on { background:var(--blue); color:var(--cream); }
+  #filters .row { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  label.check { display:flex; gap:7px; align-items:center; font-weight:700; font-size:13px; padding:2px 6px; border-radius:6px; }
   input[type=checkbox] { accent-color:var(--red); width:17px; height:17px; }
+  #refresh { background:var(--red); border-color:var(--red); color:var(--cream); margin-left:auto; }
   #errors:not(:empty) { background:var(--red); color:var(--cream); border-radius:8px; padding:10px 16px; margin-top:10px; font-weight:700; }
 
   /* ---------- cards ---------- */
@@ -82,59 +75,52 @@
   .sale.bid { background:var(--cream); color:var(--blue); border:2px solid var(--blue); border-left:0; }
   .new { position:absolute; right:4px; top:4px; width:66px; aspect-ratio:1; display:grid; place-items:center; background:var(--red); color:var(--cream); font:400 17px var(--head); transform:rotate(10deg);
     clip-path:polygon(50% 0,61% 15%,79% 9%,79% 28%,98% 33%,87% 50%,98% 67%,79% 72%,79% 91%,61% 85%,50% 100%,39% 85%,21% 91%,21% 72%,2% 67%,13% 50%,2% 33%,21% 28%,21% 9%,39% 15%); }
-  .body { padding:10px; display:flex; flex-direction:column; gap:7px; flex:1; }
-  .origin { display:flex; gap:7px; align-items:center; font-weight:700; font-size:12px; text-transform:uppercase; }
+  .body { padding:9px; display:flex; flex-direction:column; gap:5px; flex:1; }
+  .origin { display:flex; gap:6px; align-items:center; font-weight:700; font-size:11px; text-transform:uppercase; }
   .flag { width:22px; height:15px; border:1px solid var(--blue); border-radius:2px; flex:none; }
   .flag.jp { background:radial-gradient(circle, #bc002d 0 4px, #fff 4.5px); }
   .flag.ph { background:conic-gradient(from 60deg at 45% 50%, transparent 0 240deg, #fff 240deg), linear-gradient(#0038a8 50%, #ce1126 50%); }
   .flag.unknown { display:grid; place-items:center; font:700 10px/1 var(--body); }
   .flag.unknown::before { content:"?"; }
-  .kind { font-size:11px; font-weight:700; text-transform:uppercase; margin-bottom:-6px; }
-  .price { font:400 30px/1.1 var(--head); color:var(--red); font-variant-numeric:tabular-nums; }
-  .ship { align-self:flex-start; border:2px solid var(--blue); border-radius:4px; padding:1px 8px; font-size:11px; font-weight:700; }
-  .ship.in { background:var(--blue); color:var(--cream); }
-  .dest { font-size:11px; margin-top:-3px; }
+  .price { font:400 27px/1.1 var(--head); color:var(--red); font-variant-numeric:tabular-nums; }
+  .sum { font-size:12px; font-weight:700; }
   .name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px; }
   .name:hover { text-decoration:underline; }
   .extra { font-size:11px; font-weight:700; text-transform:uppercase; color:var(--red); }
-  .auction { font-size:12px; font-weight:700; border:2px solid var(--blue); border-radius:6px; background:var(--dots); padding:5px 9px; }
-  .when { margin-top:auto; border-top:2px dashed var(--blue); padding-top:7px; font-size:12px; display:flex; justify-content:space-between; gap:8px; }
-  .when b { font-variant-numeric:tabular-nums; }
-  .flags { display:flex; flex-wrap:wrap; gap:5px; align-items:center; font-size:11px; font-weight:700; }
-  .flags button { padding:3px 10px; font-size:11px; }
+  .meta { margin-top:auto; padding-top:4px; font-size:11px; }
+  .flags { display:flex; flex-wrap:wrap; gap:6px; align-items:center; font-size:12px; font-weight:700; }
   .flags button[aria-pressed="true"] { background:var(--red); border-color:var(--red); color:var(--cream); }
   #empty { grid-column:1/-1; border:3px dashed var(--blue); border-radius:8px; padding:40px; text-align:center; font-weight:700; }
-  .actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-  .actions button.copy { background:var(--red); border-color:var(--red); color:var(--cream); }
-  .actions a { font-size:11px; font-weight:700; text-decoration:underline; }
-  dialog { width:min(720px, 100% - 16px); max-height:calc(100dvh - 16px); padding:0; border:3px solid var(--blue); border-radius:10px; background:var(--white); color:var(--blue); box-shadow:8px 8px 0 var(--red); }
-  dialog::backdrop { background:rgba(27,34,168,.6); }
-  .sheet { padding:12px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
-  .sheet .bar { display:flex; justify-content:space-between; align-items:start; gap:10px; }
-  .sheet h2 { margin:0; font:700 16px/1.35 var(--body); }
-  .big { width:100%; height:min(60vh, 520px); object-fit:contain; background:var(--grid), var(--white); border:2px solid var(--blue); border-radius:6px; }
-  .thumbs { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
-  .thumbs button { flex:none; width:66px; height:66px; padding:0; overflow:hidden; }
-  .thumbs button[aria-pressed="true"] { border-color:var(--red); border-width:4px; }
-  .thumbs img { width:100%; height:100%; object-fit:cover; display:block; }
-  .desc { white-space:pre-wrap; overflow-wrap:anywhere; border:2px dashed var(--blue); border-radius:6px; padding:10px; font-size:13px; }
-  .note { font-size:12px; font-weight:700; }
   footer { text-align:center; font-size:12px; padding:22px 0 6px; }
 
   #lock { max-width:420px; margin:10vh auto; background:var(--blue); color:var(--cream); border-radius:10px; box-shadow:8px 8px 0 var(--red); padding:28px; display:grid; gap:14px; }
   #lock h2 { font:400 52px/1.05 var(--head); margin:0; text-transform:uppercase; }
   #lock input[type=password] { font:700 16px var(--body); padding:12px 14px; border-radius:6px; border:3px solid var(--cream); background:var(--white); color:var(--blue); width:100%; }
   #lock button { background:var(--red); border-color:var(--red); color:var(--cream); padding:8px; font:400 22px var(--head); letter-spacing:.1em; text-transform:uppercase; }
-  #lock label.check { background:none; }
 
-  @media (max-width:900px) { .hero { grid-template-columns:1fr 1fr; } .mast { grid-column:1/-1; } }
   @media (max-width:560px) {
-    .strip { grid-template-columns:1fr; } .mast { min-height:0; gap:12px; padding:14px; } .scope { padding:8px; }
-    main { grid-template-columns:1fr 1fr; gap:12px 9px; } .card { box-shadow:3px 3px 0 var(--red); } .body { padding:7px; } .price { font-size:20px; }
-    .when { flex-direction:column; gap:0; } .new { width:50px; font-size:13px; } .site, .sale { font-size:11px; padding:3px 6px; }
-    #refresh { margin-left:0; } .row > b { width:100%; }
+    .wrap { padding:8px; }
+    main { grid-template-columns:1fr 1fr; gap:12px 9px; } .card { box-shadow:3px 3px 0 var(--red); } .body { padding:7px; } .price { font-size:21px; }
+    .new { width:48px; font-size:12px; } .site, .sale { font-size:11px; padding:3px 6px; }
+    #filters { grid-template-columns:1fr 1fr; } #refresh { margin-left:0; }
+    .card .actions button { flex:1; padding:6px 4px; }
   }
-  @media (prefers-reduced-motion:reduce) { .card { transition:none; } .card:hover { transform:none; } .dish::before { animation:none; } }
+  @media (prefers-reduced-motion:reduce) { .card { transition:none; } .card:hover { transform:none; } }
+  .actions { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .actions button.copy { background:var(--red); border-color:var(--red); color:var(--cream); }
+  .actions a { font-size:12px; font-weight:700; text-decoration:underline; padding:6px 2px; }
+  dialog { width:min(720px, 100% - 16px); max-height:calc(100dvh - 16px); padding:0; border:3px solid var(--blue); border-radius:10px; background:var(--white); color:var(--blue); box-shadow:8px 8px 0 var(--red); }
+  dialog::backdrop { background:rgba(27,34,168,.6); }
+  .sheet { padding:12px; display:grid; gap:10px; grid-template-columns:minmax(0,1fr); }
+  .sheet .bar { position:sticky; top:0; background:var(--white); display:flex; justify-content:space-between; align-items:start; gap:10px; padding:4px 0; }
+  .sheet h2 { margin:0; font:700 16px/1.35 var(--body); }
+  .big { width:100%; height:min(55vh, 520px); object-fit:contain; background:var(--grid), var(--white); border:2px solid var(--blue); border-radius:6px; }
+  .thumbs { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
+  .thumbs button { flex:none; width:66px; height:66px; padding:0; overflow:hidden; }
+  .thumbs button[aria-pressed="true"] { border-color:var(--red); border-width:4px; }
+  .thumbs img { width:100%; height:100%; object-fit:cover; display:block; }
+  .desc { white-space:pre-wrap; overflow-wrap:anywhere; border:2px dashed var(--blue); border-radius:6px; padding:10px; font-size:13px; }
+  .note { font-size:12px; font-weight:700; overflow-wrap:anywhere; white-space:pre-line; }
 </style>
 </head>
 <body>
@@ -148,48 +134,38 @@
     <div id="lockmsg" role="status"></div>
   </form>
   <div id="app" hidden>
-  <header class="hero">
-    <div class="tile mast">
-      <div class="tate" lang="ja" aria-hidden="true">レーダー</div>
-      <div>
-        <span class="shout" lang="ja">レッツゴー！</span>
-        <h1>AN/<wbr>APG-71</h1>
-        <div class="sub">Japan listing radar</div>
-      </div>
-    </div>
-    <div class="tile scope" aria-hidden="true"><div class="burst"><div class="dish"></div></div></div>
-    <div class="tile count">
-      <div class="label">Listing tampil<small lang="ja">出品中</small></div>
-      <div id="total">–</div>
-    </div>
-    <div class="strip">
-      <div class="tile"><div class="label">Terakhir dicek (WIB)</div><div id="checks"></div></div>
-      <div class="tile"><div class="label">Kurs</div><div id="rate"></div></div>
-    </div>
+  <header class="top">
+    <div><h1>AN/APG-71</h1><span class="shout" lang="ja">レッツゴー！</span></div>
+    <div class="count"><span id="total">–</span>listing</div>
   </header>
+  <details class="info"><summary>Terakhir dicek &amp; kurs</summary><div id="checks"></div><div id="rate"></div></details>
 
-  <nav id="f-product" aria-label="Produk"></nav>
-  <nav class="controls" aria-label="Filter">
-    <div class="row"><b>Situs</b><span class="row" id="f-source"></span></div>
-    <div class="row"><b>Asal</b><span class="row" id="f-origin"></span></div>
-    <div class="row"><b>Jenis</b><span class="row" id="f-sale"></span></div>
-    <div class="row"><b>Ongkir</b><span class="row" id="f-ship"></span></div>
+  <nav id="cars" aria-label="Pilih mobil"></nav>
+  <div class="toolbar">
+    <button id="filtertoggle" aria-expanded="false" aria-controls="filters">Filter</button>
+    <select id="sort" aria-label="Urutkan">
+      <option value="new">Unggahan terbaru</option>
+      <option value="old">Unggahan terlama</option>
+      <option value="cheap">Termurah</option>
+      <option value="dear">Termahal</option>
+      <option value="end">Lelang segera tutup</option>
+    </select>
+    <button id="showhidden" aria-pressed="false" hidden></button>
+  </div>
+  <section id="filters" aria-label="Filter" hidden>
+      <label class="field">Barang<select id="f-kind"><option value="whole">Mobil utuh</option><option value="part">Part / body</option><option value="all">Semua barang</option></select></label>
+      <label class="field">Diunggah<select id="f-age"><option value="all">Kapan saja</option><option value="1">24 jam terakhir</option><option value="3">3 hari terakhir</option><option value="7">7 hari terakhir</option></select></label>
+      <label class="field">Situs<select id="f-source"><option value="all">Semua</option><option value="mercari">Mercari</option><option value="auction">Yahoo Auctions</option><option value="flea">Yahoo Flea Market</option></select></label>
+      <label class="field">Asal<select id="f-origin"><option value="all">Semua</option><option value="jp">Jepang</option><option value="ph">Filipina</option><option value="unknown">Belum jelas</option></select></label>
+      <label class="field">Jenis jual<select id="f-sale"><option value="all">Semua</option><option value="bid">Lelang</option><option value="bin">Beli langsung</option></select></label>
+      <label class="field">Ongkir<select id="f-ship"><option value="all">Semua</option><option value="in">Sudah termasuk</option><option value="out">Belum termasuk</option><option value="?">Belum diketahui</option></select></label>
     <div class="row">
-      <b>Urutan</b>
-      <select id="sort" aria-label="Urutkan">
-        <option value="new">Unggahan terbaru</option>
-        <option value="old">Unggahan terlama</option>
-        <option value="cheap">Termurah</option>
-        <option value="dear">Termahal</option>
-        <option value="end">Lelang segera tutup</option>
-      </select>
-      <label class="check"><input type="checkbox" id="whole" checked> Mobil utuh saja</label>
       <label class="check"><input type="checkbox" id="original"> Judul asli (Jepang)</label>
-      <button id="showhidden" aria-pressed="false" hidden></button>
-      <button id="refresh">Perbarui sekarang</button>
+      <button id="reset">Reset filter</button>
       <button id="lockagain" hidden>Kunci</button>
+      <button id="refresh">Perbarui sekarang</button>
     </div>
-  </nav>
+  </section>
   <div id="errors" role="status"></div>
   <main id="list"></main>
   <dialog id="detail" aria-label="Detail listing"></dialog>
@@ -197,19 +173,15 @@
   </div>
 </div>
 <script>
-// Each group is one filter: key -> label. "all" switches it off. "product" is filled from the data.
-const FILTERS = {
-  product: { all:"Semua" },
-  source: { all:"Semua", mercari:"Mercari", auction:"Yahoo Auctions", flea:"Yahoo Flea Market" },
-  origin: { all:"Semua", jp:"Jepang", ph:"Filipina", unknown:"Belum jelas" },
-  sale: { all:"Semua", bid:"Lelang", bin:"Beli langsung (BIN)" },
-  ship: { all:"Semua", in:"Sudah termasuk / gratis", out:"Belum termasuk", "?":"Belum diketahui" },
-};
+// Filters are the dropdowns in the page; "product" is picked with the car icons.
+const GROUPS = ["kind", "age", "source", "origin", "sale", "ship"];
+const DEFAULTS = { product:"all", kind:"whole", age:"all", source:"all", origin:"all", sale:"all", ship:"all" };
+const SOURCE = { mercari:"Mercari", auction:"Yahoo Auctions", flea:"Yahoo Flea Market" };
 const ORIGIN = { jp:"Jepang", ph:"Filipina", unknown:"Belum jelas" };
 const $ = (id) => document.getElementById(id);
 let data = null;
 let showHidden = false; // the list of removed listings, to take one back
-const chosen = { product:"all", source:"all", origin:"all", sale:"all", ship:"all" };
+const chosen = { ...DEFAULTS };
 
 // Titles come from strangers: always textContent, never innerHTML.
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -222,9 +194,27 @@ const total = (it) => it.price + (it.shipFee || 0); // yen
 const matches = (it, group, key) => {
   if (key === "all") return true;
   if (group === "product") return it.products.includes(key);
+  if (group === "kind") return key === "whole" ? it.whole : !it.whole;
+  if (group === "age") return it.listed > Date.now() - Number(key) * 86400000;
   if (group === "sale") return key === "bid" ? !!it.auction : !it.auction || it.buyNow > 0;
   return (group === "ship" ? shipKey(it) : it[group]) === key;
 };
+const ago = (t) => {
+  const min = Math.max(1, Math.round((Date.now() - t) / 60000));
+  return min < 60 ? min + " mnt lalu" : min < 1440 ? Math.round(min / 60) + " jam lalu" : min < 43200 ? Math.round(min / 1440) + " hari lalu" : day(t);
+};
+const originLabel = (it) => {
+  const year = it.origin === "unknown" ? "" : it.flag ? it.years[it.origin] : it.autoYear;
+  return ORIGIN[it.origin] + (year ? " · " + year : "") + (it.flag ? " (tandaimu)" : "");
+};
+function shipNote(it) {
+  if (it.ship === true) return "✓ Sudah termasuk ongkir" + (it.shipMax ? ` ke Tokyo (sampai ${rp(it.shipMax)} untuk wilayah tertentu)` : "");
+  if (it.ship === false && it.shipFee) return `+ ongkir ${rp(it.shipFee)} = total ${rp(total(it))}` + (it.shipChecked ? " (ke Tokyo)" : "");
+  // 着払い: an ordinary Mercari listing where the buyer pays the courier on arrival
+  if (it.ship === false) return it.source === "mercari" && !it.shop ? "Belum termasuk ongkir (着払い: bayar ke kurir, nominal tidak dicantumkan)" : "Belum termasuk ongkir (nominal tidak dicantumkan)";
+  return it.shipChecked ? "Ongkir: cek di listing" : "Ongkir: menunggu dicek";
+}
+const shipShort = (it) => it.ship === true ? "✓ Ongkir termasuk" : it.ship === false ? (it.shipFee ? "Total " + rp(total(it)) : "+ ongkir (?)") : "Ongkir ?";
 
 const CONDITION = {
   "新品、未使用":"Baru, belum dipakai", "未使用":"Belum dipakai", "未使用に近い":"Hampir baru",
@@ -246,6 +236,7 @@ function outLink(url, text) {
 }
 const photo = (src, cls) => { const i = el("img", cls); i.referrerPolicy = "no-referrer"; i.loading = "lazy"; i.alt = "Foto listing"; i.src = src; return i; };
 
+// it: a listing, or { pending:true, ... } for one the radar has not collected yet (opened from a notification)
 function openDetail(it) {
   const sheet = el("div", "sheet");
   const bar = el("div", "bar");
@@ -271,81 +262,87 @@ function openDetail(it) {
       sheet.append(thumbs);
     }
   }
-  if (!it.photos?.length) sheet.append(el("div", "note", "Foto lengkap dan deskripsi menunggu diambil pada putaran berikutnya."));
-
-  const fee = it.ship === true ? "sudah termasuk ongkir" : it.shipFee ? `+ ongkir ${rp(it.shipFee)} = total ${rp(total(it))}` : "belum termasuk / belum diketahui ongkirnya";
-  sheet.append(el("div", "price", rp(it.price)), el("div", "note", "¥" + it.price.toLocaleString("id-ID") + " · " + fee));
-  if (it.cond) sheet.append(el("div", "note", "Kondisi: " + (CONDITION[it.cond] || it.cond)));
   const actions = el("div", "actions");
   actions.append(copyButton(it.url), outLink(it.url, "Buka listing"));
-  if (it.desc) actions.append(outLink("https://translate.google.com/?sl=ja&tl=id&op=translate&text=" + encodeURIComponent(it.desc.slice(0, 1500)), "Terjemahkan deskripsi"));
-  sheet.append(actions);
-  sheet.append(el("div", "note", (it.checked ? `Harga dicek ${day(it.checked)}, ${clock(it.checked)}. ` : "") + "Harga, bid, atau ketersediaan bisa sudah berubah."));
-  if (it.desc) sheet.append(el("div", "desc", it.desc));
+  if (it.pending) {
+    sheet.append(el("div", "note", it.info || ""), actions,
+      el("div", "note", "Barang ini baru masuk dan radar belum mengambil foto lengkapnya. Menyusul pada pembaruan berikutnya."));
+  } else {
+    if (!it.photos?.length) sheet.append(el("div", "note", "Foto lengkap dan deskripsi menunggu diambil pada putaran berikutnya."));
+    if (it.auction) sheet.append(el("div", "note", `Lelang · ${it.bids} bid · tutup ${day(it.end)}, ${clock(it.end)}` + (it.buyNow ? " · BIN " + rp(it.buyNow) : "")));
+    sheet.append(el("div", "price", rp(it.price)), el("div", "note", "¥" + it.price.toLocaleString("id-ID") + " · " + shipNote(it)));
+    if (it.cond) sheet.append(el("div", "note", "Kondisi: " + (CONDITION[it.cond] || it.cond)));
+    if (it.desc) actions.append(outLink("https://translate.google.com/?sl=ja&tl=id&op=translate&text=" + encodeURIComponent(it.desc.slice(0, 1500)), "Terjemahkan deskripsi"));
+    const drop = el("button", "", it.hidden ? "Kembalikan" : "Hapus");
+    drop.onclick = () => { $("detail").close(); hide(it.id, !it.hidden); };
+    actions.append(drop);
+    sheet.append(actions);
+
+    const flags = el("div", "flags");
+    flags.append(el("span", "flag " + it.origin), el("span", "", originLabel(it)), el("span", "", "· Tandai:"), ...["jp", "ph"].map((key) => {
+      const b = el("button", "", ORIGIN[key]);
+      b.setAttribute("aria-pressed", String(it.flag === key));
+      b.onclick = async () => { await flag(it.id, it.flag === key ? "" : key); const now = data.items.find((x) => x.id === it.id); if (now) openDetail(now); }; // click again to remove
+      return b;
+    }));
+    sheet.append(flags);
+    sheet.append(el("div", "note", (it.listed ? `Diunggah ${day(it.listed)}, ${clock(it.listed)}. ` : "") + (it.checked ? `Harga dicek ${day(it.checked)}, ${clock(it.checked)}. ` : "") + "Harga, bid, atau ketersediaan bisa sudah berubah."));
+    if (it.desc) sheet.append(el("div", "desc", it.desc));
+  }
 
   $("detail").replaceChildren(sheet);
-  $("detail").showModal();
+  if (!$("detail").open) {
+    history.pushState({ detail: true }, ""); // so the phone's Back button closes the detail
+    $("detail").showModal();
+  }
   $("detail").scrollTop = 0;
+}
+
+// ---------- link from a notification ----------
+// #l=<kind>/<id>&t=<title>&m=<message>&i=<thumbnail>. The listing address is rebuilt from kind and id.
+const PAGES = {
+  mercari: (id) => "https://jp.mercari.com/item/" + id, shop: (id) => "https://jp.mercari.com/shops/product/" + id,
+  auction: (id) => "https://auctions.yahoo.co.jp/jp/auction/" + id, flea: (id) => "https://paypayfleamarket.yahoo.co.jp/item/" + id,
+};
+function openFromLink() {
+  const q = new URLSearchParams(location.hash.slice(1));
+  const [kind, id] = (q.get("l") || "").split("/");
+  if (!data?.items || !PAGES[kind] || !/^[A-Za-z0-9]{5,40}$/.test(id || "")) return;
+  history.replaceState(null, "", location.pathname + location.search);
+  const known = data.items.find((x) => x.id === id);
+  if (known) return openDetail(known);
+  let thumb = "";
+  try { const u = new URL(q.get("i")); if (u.protocol === "https:" && /(\.mercdn\.net|\.mercari-shops-static\.com|\.yimg\.jp)$/.test(u.hostname)) thumb = u.href; } catch {}
+  openDetail({ pending: true, url: PAGES[kind](id), name: (q.get("t") || "Listing baru").slice(0, 200), info: (q.get("m") || "").slice(0, 300), thumb });
 }
 
 function card(it) {
   const link = (cls) => { const a = el("a", cls); a.href = it.url; a.target = "_blank"; a.rel = "noopener noreferrer"; return a; };
-  const box = el("article", "card");
-  box.append(el("div", "car", it.products.map((k) => FILTERS.product[k]).join(" + ")));
-  const shot = link("shot");
   const open = (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; e.preventDefault(); openDetail(it); };
+  const box = el("article", "card");
+  const shot = link("shot");
   shot.setAttribute("aria-label", "Lihat foto dan detail");
   shot.onclick = open;
   const img = el("img"); img.loading = "lazy"; img.referrerPolicy = "no-referrer"; img.alt = ""; if (it.thumb) img.src = it.thumb;
-  shot.append(img, el("span", "site", FILTERS.source[it.source]));
+  shot.append(img, el("span", "site", SOURCE[it.source]));
   if (it.listed && Date.now() - it.listed < 24 * 3600 * 1000) shot.append(el("span", "new", "BARU"));
   if (it.source === "auction") shot.append(el("span", "sale " + (it.auction ? "bid" : "bin"), !it.auction ? "BIN" : it.buyNow ? "LELANG + BIN" : "LELANG"));
 
   const body = el("div", "body");
   const origin = el("div", "origin");
-  const year = it.origin === "unknown" ? "" : it.flag ? it.years[it.origin] : it.autoYear;
-  origin.append(el("span", "flag " + it.origin), el("span", "", ORIGIN[it.origin] + (year ? " · " + year : "") + (it.flag ? " (tandaimu)" : "")));
-  body.append(origin);
-  if (it.source === "auction") body.append(el("div", "kind", it.auction ? "Harga lelang saat ini" : "Harga beli langsung"));
-  body.append(el("div", "price", rp(it.price)));
-  const ship = shipKey(it);
-  // 着払い: an ordinary Mercari listing where the buyer pays the courier on arrival
-  const unstated = it.source === "mercari" && !it.shop ? "(着払い: bayar ke kurir saat barang tiba, nominal tidak dicantumkan)" : "(nominal tidak dicantumkan penjual)";
-  body.append(el("span", "ship " + ship, ship === "in" ? "✓ Sudah termasuk ongkir"
-    : ship === "out" ? "Belum termasuk ongkir " + (it.shipFee ? `(+${rp(it.shipFee)} = total ${rp(it.price + it.shipFee)})` : unstated) : it.shipChecked ? "Ongkir: cek di listing" : "Ongkir: menunggu dicek"));
-  if (ship === "out" && it.shipFee && it.shipChecked) body.append(el("div", "dest",
-    "Ongkir ke Tokyo" + (it.shipMax > it.shipMin ? ` · ${rp(it.shipMin)}–${rp(it.shipMax)} tergantung tujuan` : "")));
-  if (ship === "in" && it.shipMax) body.append(el("div", "dest", `Gratis ke Tokyo · sampai ${rp(it.shipMax)} untuk wilayah tertentu`));
+  origin.append(el("span", "flag " + it.origin), el("span", "", originLabel(it)));
   const title = link("name");
   title.onclick = open;
   title.textContent = $("original").checked ? it.name : it.nameId || it.name;
   title.title = it.name; // the seller's own words, on hover
-  body.append(title);
+  body.append(el("div", "price", rp(it.price)), el("div", "sum", shipShort(it)), title, origin);
   if (!it.whole) body.append(el("div", "extra", "Part / body"));
-  if (it.auction) {
-    const parts = [`Lelang · ${it.bids} bid`, `Tutup ${day(it.end)}, ${clock(it.end)}`];
-    if (it.buyNow) parts.push("BIN " + rp(it.buyNow) + (it.shipFee ? ` (total ${rp(it.buyNow + it.shipFee)})` : ""));
-    const info = el("div", "auction");
-    info.append(...parts.map((p) => el("div", "", p)));
-    body.append(info);
-  }
-  const when = el("div", "when");
-  if (it.listed) when.append(el("span", "", "Diunggah " + day(it.listed)), el("b", "", clock(it.listed)));
-  else when.append(el("span", "", "Waktu unggah tidak tersedia"));
-  const flags = el("div", "flags");
-  flags.append(el("span", "", "Tandai:"), ...["jp", "ph"].map((key) => {
-    const b = el("button", "", ORIGIN[key]);
-    b.setAttribute("aria-pressed", String(it.flag === key));
-    b.onclick = () => flag(it.id, it.flag === key ? "" : key); // click again to remove
-    return b;
-  }));
+  body.append(el("div", "meta", it.auction ? `${it.bids} bid · tutup ${day(it.end)}, ${clock(it.end)}` : it.listed ? "Diunggah " + ago(it.listed) : ""));
   const actions = el("div", "actions");
-  const more = el("button", "", it.photos?.length > 1 ? `${it.photos.length} foto` : "Detail");
-  more.onclick = () => openDetail(it);
   const drop = el("button", "", it.hidden ? "Kembalikan" : "Hapus");
   drop.onclick = () => hide(it.id, !it.hidden);
-  actions.append(copyButton(it.url), more, drop);
-  body.append(when, actions, flags);
+  actions.append(copyButton(it.url), drop);
+  body.append(actions);
   box.append(shot, body);
   return box;
 }
@@ -385,30 +382,57 @@ async function hide(id, on) {
   }
 }
 
+// Round car icons: the chosen picture, else a photo from that car's listings, else its initials.
+function carButton(key, name, items, icon) {
+  const b = el("button");
+  b.setAttribute("aria-pressed", String(chosen.product === key));
+  const ring = el("span", "ring");
+  ring.append(el("span", "", key === "all" ? "ALL" : name.split(" ").map((w) => w[0]).join("")));
+  const tries = key === "all" ? [] : [icon, ...items.filter((i) => i.whole && i.products.length === 1).slice(0, 3).map((i) => i.thumb)].filter(Boolean);
+  if (tries.length) {
+    const img = el("img"); img.referrerPolicy = "no-referrer"; img.alt = "";
+    img.onerror = () => { if (tries.length) img.src = tries.shift(); else img.remove(); };
+    img.src = tries.shift();
+    ring.append(img);
+  }
+  ring.append(el("b", "", String(items.length)));
+  b.append(ring, el("span", "", name));
+  b.onclick = () => { chosen.product = key; render(); window.scrollTo({ top: 0 }); };
+  return b;
+}
+
 function render() {
   if (!data || !data.rate) return;
-  FILTERS.product = Object.fromEntries([["all", "Semua"], ...data.products.map((p) => [p.key, p.name])]);
-  const onlyWhole = $("whole").checked, now = Date.now();
+  const now = Date.now();
   const live = data.items.filter((it) => !it.end || it.end > now);
   const removed = live.filter((it) => it.hidden).length;
   if (!removed) showHidden = false;
   $("showhidden").hidden = !removed;
-  $("showhidden").textContent = showHidden ? "← Kembali ke listing" : `Dihapus (${removed})`;
+  $("showhidden").textContent = showHidden ? "← Kembali" : `Dihapus (${removed})`;
   $("showhidden").setAttribute("aria-pressed", String(showHidden));
-  const pool = live.filter((it) => showHidden ? it.hidden : !it.hidden && (!onlyWhole || it.whole));
-  for (const [group, options] of Object.entries(FILTERS)) {
-    // Each count follows the other filters, so it says what a click will show.
-    const others = pool.filter((it) => Object.keys(FILTERS).every((g) => g === group || matches(it, g, chosen[g])));
-    $("f-" + group).replaceChildren(...Object.entries(options).map(([key, label]) => {
-      const n = others.filter((it) => matches(it, group, key)).length;
-      const b = el("button", "", group === "product" ? undefined : `${label} (${n})`);
-      if (group === "product") b.append(el("span", "", label), el("b", "", String(n)));
-      b.setAttribute("aria-pressed", String(chosen[group] === key));
-      b.onclick = () => { chosen[group] = key; render(); };
-      return b;
-    }));
+  const pool = live.filter((it) => !!it.hidden === showHidden);
+  const groups = showHidden ? ["product"] : ["product", ...GROUPS];
+  const passes = (it, skip) => groups.every((g) => g === skip || matches(it, g, chosen[g]));
+
+  // Each count follows the other filters, so it says what a tap will show.
+  const forCars = pool.filter((it) => passes(it, "product"));
+  $("cars").replaceChildren(carButton("all", "Semua", forCars),
+    ...data.products.map((p) => carButton(p.key, p.name, forCars.filter((it) => it.products.includes(p.key)), p.icon)));
+  for (const group of GROUPS) {
+    const menu = $("f-" + group);
+    menu.classList.toggle("on", chosen[group] !== DEFAULTS[group]);
+    if (document.activeElement === menu) continue; // never change an open dropdown under the finger
+    menu.value = chosen[group];
+    const others = pool.filter((it) => passes(it, group));
+    for (const o of menu.options) {
+      o.dataset.label ||= o.textContent;
+      o.textContent = `${o.dataset.label} (${others.filter((it) => matches(it, group, o.value)).length})`;
+    }
   }
-  let items = pool.filter((it) => Object.keys(FILTERS).every((g) => matches(it, g, chosen[g])));
+  const active = GROUPS.filter((g) => chosen[g] !== DEFAULTS[g]).length;
+  $("filtertoggle").textContent = (active ? `Filter (${active})` : "Filter") + ($("filters").hidden ? " ▾" : " ▴");
+
+  let items = pool.filter((it) => passes(it));
   const sort = $("sort").value;
   if (sort === "end") items = items.filter((i) => i.auction).sort((a, b) => a.end - b.end);
   // Price order counts the shipping when the buyer pays it and the amount is known.
@@ -419,14 +443,14 @@ function render() {
 
   const started = data.products.some((p) => p.at);
   $("list").replaceChildren(...(items.length ? items.map(card) : [Object.assign(el("div", "", started ? "Tidak ada listing untuk filter ini." : "Sedang mengambil data pertama…"), { id:"empty" })]));
-  $("total").textContent = String(items.length).padStart(2, "0");
-  $("checks").replaceChildren(...data.products.map((p) => el("span", "", `${p.name}: ${p.at ? day(p.at) + ", " + clock(p.at).replace(" WIB", "") : "menunggu giliran"}`)));
+  $("total").textContent = String(items.length);
+  $("checks").replaceChildren(...data.products.map((p) => el("span", "", `${p.name}: ${p.at ? day(p.at) + ", " + clock(p.at) : "menunggu giliran"}`)));
   const r = data.rate;
   const kind = { bca:"Kurs BCA", market:"Kurs pasar", stored:"Kurs tersimpan" }[r.src] || "Kurs perkiraan";
-  $("rate").replaceChildren(el("div", "", `${kind} Rp ${String(r.sell).replace(".", ",")}/yen`),
-    el("div", "", r.at ? `Diambil ${day(r.at)}, ${clock(r.at)}` : "Waktu pengambilan tidak tercatat"),
-    ...(r.asOf ? [el("div", "", `Kurs BCA per ${r.asOf}`)] : []));
-  $("errors").textContent = data.products.flatMap((p) => p.errors.map((e) => `${p.name} di ${FILTERS.source[e.site]} gagal diperbarui: ${e.error}`)).join(" · ");
+  $("rate").replaceChildren(el("span", "", `${kind} Rp ${String(r.sell).replace(".", ",")}/yen`),
+    el("span", "", r.at ? `Diambil ${day(r.at)}, ${clock(r.at)}` : "Waktu pengambilan tidak tercatat"),
+    ...(r.asOf ? [el("span", "", `Kurs BCA per ${r.asOf}`)] : []));
+  $("errors").textContent = data.products.flatMap((p) => p.errors.map((e) => `${p.name} di ${SOURCE[e.site]} gagal diperbarui: ${e.error}`)).join(" · ");
   const wait = Math.ceil((data.nextManual - now) / 60000);
   $("refresh").disabled = data.refreshing || wait > 0;
   $("refresh").textContent = data.refreshing ? "Memperbarui…" : wait > 0 ? `Perbarui lagi ${wait} mnt` : "Perbarui sekarang";
@@ -479,6 +503,7 @@ function show(view) {
   $("lock").hidden = true;
   $("app").hidden = false;
   render();
+  openFromLink();
 }
 function askPasscode(message = "") {
   data = secret = null;
@@ -504,6 +529,7 @@ async function load(method = "GET") {
     if (!r.ok) throw new Error("HTTP " + r.status);
     data = await r.json();
     render();
+    openFromLink();
     if (data.refreshing || !data.products.some((p) => p.at)) setTimeout(load, 5000);
   } catch (e) {
     $(ONLINE && !data ? "lockmsg" : "errors").textContent = (ONLINE ? "Gagal memuat: " : "Server web app tidak merespons: ") + e.message;
@@ -528,7 +554,13 @@ $("lock").onsubmit = async (event) => {
 $("detail").onclick = (e) => { if (e.target === $("detail")) $("detail").close(); }; // click outside
 $("showhidden").onclick = () => { showHidden = !showHidden; render(); };
 $("lockagain").onclick = async () => { await vault("readwrite", (s) => s.delete("key")); location.reload(); }; // reload leaves nothing readable behind
-$("sort").onchange = $("whole").onchange = $("original").onchange = render;
+$("sort").onchange = $("original").onchange = render;
+for (const group of GROUPS) $("f-" + group).onchange = (e) => { chosen[group] = e.target.value; e.target.blur(); render(); };
+$("filtertoggle").onclick = () => { $("filters").hidden = !$("filters").hidden; $("filtertoggle").setAttribute("aria-expanded", String(!$("filters").hidden)); render(); };
+$("reset").onclick = () => { Object.assign(chosen, DEFAULTS, { product: chosen.product }); render(); };
+$("detail").onclose = () => { $("detail").replaceChildren(); if (history.state?.detail) history.back(); };
+addEventListener("popstate", () => { if ($("detail").open) $("detail").close(); });
+addEventListener("hashchange", openFromLink);
 $("refresh").onclick = () => { $("refresh").disabled = true; $("refresh").textContent = "Memperbarui…"; load("POST"); };
 if (ONLINE) { $("refresh").hidden = true; $("lockagain").hidden = false; $("onlinenote").hidden = false; }
 else $("app").hidden = false;
