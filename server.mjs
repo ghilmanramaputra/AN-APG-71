@@ -275,6 +275,14 @@ async function fillSold(products) {
 
 // Several items sold as one lot say nothing about the price of one.
 const BUNDLE = /セット|まとめ|大量|[2-9２-９]\s*(台|点|個|種|箱)/;
+// "body set", "sticker set" and the like are one item, not a lot
+const isBundle = (name, cars) => cars > 1 || BUNDLE.test(name.replace(/(ボディ|ステッカー|シール|パーツ|ホイール|タイヤ|ギヤ|ギア|ローラー|デカール|メッキ)[&＆・]?セット/g, ""));
+// A finished auction's own page says "free" or nothing; the fee to Tokyo is looked up like the others.
+function soldShipping(it) {
+  if (it.ship) return { ship: true, shipFee: 0 };
+  const d = snap.ship[it.id];
+  return { ship: false, shipFee: d?.fee || 0, shipChecked: !!d };
+}
 function soldView(products) {
   const byId = new Map();
   for (const p of products) for (const it of snap.sold[p.key]?.items || []) {
@@ -283,7 +291,7 @@ function soldView(products) {
     if (!named.length || !named.some((q) => isWhole(q.yahoo, it.name))) continue; // parts are not a car's price
     byId.set(it.id, {
       ...it, url: `https://auctions.yahoo.co.jp/jp/auction/${it.id}`, products: named.map((q) => q.key),
-      bundle: named.length > 1 || BUNDLE.test(it.name), unbuilt: /未組立|未組み立て|未組立て|未開封|未使用|新品/.test(it.name),
+      ...soldShipping(it), bundle: isBundle(it.name, named.length), unbuilt: /未組立|未組み立て|未組立て|未開封|未使用|新品/.test(it.name),
       nameId: translations[it.name] || "", hidden: !!hidden[it.id],
     });
   }
@@ -355,10 +363,12 @@ async function auctionShipping(it) {
 
 async function fillDetails() {
   const products = loadProducts(), listed = new Map();
+  const sold = new Set(Object.values(snap.sold).flatMap((s) => s.items.map((it) => it.id)));
   for (const stock of Object.values(snap.stock)) for (const s of Object.values(stock)) for (const it of s.items) listed.set(it.id, it);
-  for (const store of [snap.ship, snap.detail]) for (const id of Object.keys(store)) if (!listed.has(id)) delete store[id];
+  for (const store of [snap.ship, snap.detail]) for (const id of Object.keys(store)) if (!listed.has(id) && !sold.has(id)) delete store[id];
 
   const jobs = [];
+  const soldJobs = soldView(products).filter((it) => !it.hidden && !it.ship && !it.shipChecked).sort((a, b) => b.end - a.end);
   for (const it of listed.values()) {
     if (hidden[it.id]) continue; // removed by hand: no more requests for it
     const whole = products.some((p) => isWhole(p.mercari, it.name)) ? 1 : 0;
@@ -394,6 +404,18 @@ async function fillDetails() {
     }
   }
   if (jobs.length) log(`detail: ${done} dicek, ${failed} gagal, ${jobs.length - done} menunggu`);
+
+  // fees of finished auctions, with their own small cap; a final price never changes, so once is enough
+  let got = 0;
+  for (const it of soldJobs.slice(0, DETAIL_PER_ROUND)) {
+    try { snap.ship[it.id] = { ...(await auctionShipping(it)).ship, v: SHIP_VERSION, at: Date.now() }; got++; }
+    catch (e) {
+      if (e instanceof Cooldown) break;
+      if (e.message === "HTTP 404") snap.ship[it.id] = { v: SHIP_VERSION, at: Date.now() };
+      else log(`ongkir terjual: ${e.message}`);
+    }
+  }
+  if (soldJobs.length) log(`ongkir terjual: ${got} dicek, ${soldJobs.length - got} menunggu`);
 }
 
 // The stored listing with what its detail said.
@@ -498,7 +520,7 @@ function view() {
         const info = snap.detail[it.id];
         byId.set(it.id, {
           ...withShipping(it), photos: info?.photos || [], desc: info?.desc || "", cond: info?.cond || "",
-          checked: snap.stock[p.key][site].at, hidden: !!hidden[it.id], source, shop: isShop(it), products: named.map((q) => q.key),
+          checked: snap.stock[p.key][site].at, bundle: isBundle(it.name, named.length), hidden: !!hidden[it.id], source, shop: isShop(it), products: named.map((q) => q.key),
           whole: named.some((q) => isWhole(filterOf(q), it.name)),
           era: label, auto, autoYear: yearOf(label), years: { jp: yearOf(f.era?.old?.label), ph: yearOf(f.era?.reissue?.label) },
           origin: flags[it.id] || auto, flag: flags[it.id] || "", nameId: translations[it.name] || "", firstSeen: snap.seen[it.id] || 0,

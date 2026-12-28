@@ -90,6 +90,9 @@
   #market button[aria-pressed="true"] b { color:var(--cream); }
   #market small { font-size:11px; }
   #market p { grid-column:1/-1; margin:0; font-size:12px; }
+  .tag { align-self:flex-start; border-radius:4px; padding:1px 8px; font-size:11px; font-weight:700; text-transform:uppercase; border:2px solid var(--blue); }
+  .tag.free { background:var(--blue); color:var(--cream); }
+  .tag.warn { border-color:var(--red); color:var(--red); }
   .price { font:400 27px/1.1 var(--head); color:var(--red); font-variant-numeric:tabular-nums; }
   .sum { font-size:12px; font-weight:700; }
   .name { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; font-size:13px; }
@@ -203,7 +206,7 @@ const shipKey = (it) => it.ship === true ? "in" : it.ship === false ? "out" : "?
 const total = (it) => it.price + (it.shipFee || 0); // yen
 const matches = (it, group, key) => {
   if (key === "all") return true;
-  if (group === "product") return it.products.includes(key);
+  if (group === "product") return key === "lot" ? !!it.bundle : !it.bundle && it.products.includes(key); // lots have their own circle
   if (group === "kind") return key === "whole" ? it.whole : !it.whole;
   if (group === "age") return it.listed > Date.now() - Number(key) * 86400000;
   if (group === "sale") return key === "bid" ? !!it.auction : !it.auction || it.buyNow > 0;
@@ -219,12 +222,17 @@ const originLabel = (it) => {
 };
 function shipNote(it) {
   if (it.ship === true) return "✓ Sudah termasuk ongkir" + (it.shipMax ? ` ke Tokyo (sampai ${rp(it.shipMax)} untuk wilayah tertentu)` : "");
-  if (it.ship === false && it.shipFee) return `+ ongkir ${rp(it.shipFee)} = total ${rp(total(it))}` + (it.shipChecked ? " (ke Tokyo)" : "");
+  if (it.ship === false && it.shipFee) return `barang ${rp(it.price)} + ongkir ${rp(it.shipFee)}` + (it.shipChecked ? " (ke Tokyo)" : "");
   // 着払い: an ordinary Mercari listing where the buyer pays the courier on arrival
   if (it.ship === false) return it.source === "mercari" && !it.shop ? "Belum termasuk ongkir (着払い: bayar ke kurir, nominal tidak dicantumkan)" : "Belum termasuk ongkir (nominal tidak dicantumkan)";
   return it.shipChecked ? "Ongkir: cek di listing" : "Ongkir: menunggu dicek";
 }
-const shipShort = (it) => it.ship === true ? "✓ Ongkir termasuk" : it.ship === false ? (it.shipFee ? "Total " + rp(total(it)) : "+ ongkir (?)") : "Ongkir ?";
+// The big price always includes the shipping; this label says which case it is.
+function shipTag(it) {
+  if (it.ship === true) return el("span", "tag free", "Free ongkir");
+  if (it.shipFee) return el("div", "sum", "Sudah + ongkir " + rp(it.shipFee));
+  return el("span", "tag warn", "Belum + ongkir (tak diketahui)");
+}
 
 const CONDITION = {
   "新品、未使用":"Baru, belum dipakai", "未使用":"Belum dipakai", "未使用に近い":"Hampir baru",
@@ -334,8 +342,8 @@ function openDetail(it) {
       el("div", "note", "Barang ini baru masuk dan radar belum mengambil foto lengkapnya. Menyusul pada pembaruan berikutnya."));
   } else {
     if (!it.photos?.length) sheet.append(el("div", "note", "Foto lengkap dan deskripsi menunggu diambil pada putaran berikutnya."));
-    if (it.auction) sheet.append(el("div", "note", `Lelang · ${it.bids} bid · tutup ${day(it.end)}, ${clock(it.end)}` + (it.buyNow ? " · BIN " + rp(it.buyNow) : "")));
-    sheet.append(el("div", "price", rp(it.price)), el("div", "note", "¥" + it.price.toLocaleString("id-ID") + " · " + shipNote(it)));
+    if (it.auction) sheet.append(el("div", "note", `Lelang · ${it.bids} bid · tutup ${day(it.end)}, ${clock(it.end)}` + (it.buyNow ? " · BIN " + rp(it.buyNow + (it.shipFee || 0)) : "")));
+    sheet.append(el("div", "price", rp(total(it))), shipTag(it), el("div", "note", "¥" + total(it).toLocaleString("id-ID") + " · " + shipNote(it)));
     if (it.cond) sheet.append(el("div", "note", "Kondisi: " + (CONDITION[it.cond] || it.cond)));
     const drop = el("button", "", it.hidden ? "Kembalikan" : "Hapus");
     drop.onclick = () => { $("detail").close(); hide(it.id, !it.hidden); };
@@ -399,7 +407,7 @@ function card(it) {
   title.onclick = open;
   title.textContent = $("original").checked ? it.name : it.nameId || it.name;
   title.title = it.name; // the seller's own words, on hover
-  body.append(el("div", "price", rp(it.price)), el("div", "sum", shipShort(it)), title, origin);
+  body.append(el("div", "price", rp(total(it))), shipTag(it), title, origin);
   if (!it.whole) body.append(el("div", "extra", "Part / body"));
   body.append(el("div", "meta", it.auction ? `${it.bids} bid · tutup ${day(it.end)}, ${clock(it.end)}` : it.listed ? "Diunggah " + ago(it.listed) : ""));
   const actions = el("div", "actions");
@@ -451,8 +459,8 @@ function carButton(key, name, items, icon) {
   const b = el("button");
   b.setAttribute("aria-pressed", String(!soldMode && chosen.product === key));
   const ring = el("span", "ring");
-  ring.append(el("span", "", key === "all" ? "ALL" : name.split(" ").map((w) => w[0]).join("")));
-  const tries = key === "all" ? [] : [icon, ...items.filter((i) => i.whole && i.products.length === 1).slice(0, 3).map((i) => i.thumb)].filter(Boolean);
+  ring.append(el("span", "", key === "all" ? "ALL" : key === "lot" ? "SET" : name.split(" ").map((w) => w[0]).join("")));
+  const tries = key === "all" || key === "lot" ? [] : [icon, ...items.filter((i) => i.whole && i.products.length === 1).slice(0, 3).map((i) => i.thumb)].filter(Boolean);
   if (tries.length) {
     const img = el("img"); img.referrerPolicy = "no-referrer"; img.alt = "";
     img.onerror = () => { if (tries.length) img.src = tries.shift(); else img.remove(); };
@@ -485,7 +493,7 @@ function soldCard(it) {
   const body = el("div", "body");
   const title = outLink(it.url, $("original").checked ? it.name : it.nameId || it.name);
   title.className = "name"; title.title = it.name;
-  body.append(el("div", "price", rp(it.price)), el("div", "sum", "¥" + it.price.toLocaleString("id-ID") + (it.ship ? " · gratis ongkir" : " · belum ongkir")), title);
+  body.append(el("div", "price", rp(total(it))), shipTag(it), title);
   if (it.bundle) body.append(el("div", "extra", "Set / borongan, tidak dihitung"));
   body.append(el("div", "meta", (it.bids ? it.bids + " bid · " : "") + "selesai " + day(it.end)));
   const actions = el("div", "actions");
@@ -500,22 +508,24 @@ function renderSold() {
   const all = (data.sold || []).filter((i) => !i.hidden);
   // Market price per car: the middle price of single cars, so one odd sale does not move it.
   const panel = data.products.map((p) => {
-    const own = all.filter((i) => !i.bundle && i.products.includes(p.key)), fresh = own.filter((i) => i.unbuilt);
+    // only sales whose shipping is known go into the price, unless there is none yet
+    const single = all.filter((i) => !i.bundle && i.products.includes(p.key)), full = single.filter((i) => i.ship === true || i.shipFee);
+    const own = full.length ? full : single, fresh = own.filter((i) => i.unbuilt);
     const b = el("button");
     b.setAttribute("aria-pressed", String(soldCar === p.key));
     b.append(el("span", "", p.name));
     if (own.length) {
-      const prices = own.map((i) => i.price);
-      b.append(el("b", "", rp(median(prices))), el("small", "", `${own.length} terjual · ${rp(Math.min(...prices))} – ${rp(Math.max(...prices))}`));
-      if (fresh.length) b.append(el("small", "", `Baru/belum dirakit: ${rp(median(fresh.map((i) => i.price)))} (${fresh.length})`));
+      const prices = own.map(total);
+      b.append(el("b", "", rp(median(prices))), el("small", "", `${single.length} terjual · ${rp(Math.min(...prices))} – ${rp(Math.max(...prices))}`), el("small", "", full.length ? `Sudah ongkir (dari ${full.length} yang diketahui)` : "Belum termasuk ongkir"));
+      if (fresh.length) b.append(el("small", "", `Baru/belum dirakit: ${rp(median(fresh.map(total)))} (${fresh.length})`));
     } else b.append(el("small", "", "Belum ada data"));
     b.onclick = () => { soldCar = soldCar === p.key ? "all" : p.key; render(); };
     return b;
   });
-  $("market").replaceChildren(...panel, el("p", "", "Harga tengah dari lelang Yahoo yang sudah laku (paling lama 6 bulan terakhir), belum termasuk ongkir. Ketuk mobilnya untuk melihat daftarnya."));
+  $("market").replaceChildren(...panel, el("p", "", "Harga tengah dari lelang Yahoo yang sudah laku (paling lama 6 bulan terakhir), sudah dengan ongkir ke Tokyo bila diketahui. Ketuk mobilnya untuk melihat daftarnya."));
   const items = all.filter((i) => soldCar === "all" || i.products.includes(soldCar));
   const sort = $("sort").value;
-  items.sort(sort === "cheap" ? (a, b) => a.price - b.price : sort === "dear" ? (a, b) => b.price - a.price : sort === "old" ? (a, b) => a.end - b.end : (a, b) => b.end - a.end);
+  items.sort(sort === "cheap" ? (a, b) => total(a) - total(b) : sort === "dear" ? (a, b) => total(b) - total(a) : sort === "old" ? (a, b) => a.end - b.end : (a, b) => b.end - a.end);
   $("list").replaceChildren(...(items.length ? items.map(soldCard) : [Object.assign(el("div", "", "Data terjual belum diambil."), { id:"empty" })]));
   $("total").textContent = String(items.length);
 }
@@ -531,12 +541,14 @@ function render() {
   $("showhidden").setAttribute("aria-pressed", String(showHidden));
   const pool = live.filter((it) => !!it.hidden === showHidden);
   const groups = showHidden ? ["product"] : ["product", ...GROUPS];
-  const passes = (it, skip) => groups.every((g) => g === skip || matches(it, g, chosen[g]));
+  // a lot is often a mix of cars and parts, so "Barang" does not apply to it
+  const passes = (it, skip, car = chosen.product) => groups.every((g) => g === skip || (g === "kind" && car === "lot") || matches(it, g, chosen[g]));
 
   // Each count follows the other filters, so it says what a tap will show.
-  const forCars = pool.filter((it) => passes(it, "product"));
+  const forCars = pool.filter((it) => passes(it, "product", "all"));
   $("cars").replaceChildren(carButton("all", "Semua", forCars),
-    ...data.products.map((p) => carButton(p.key, p.name, forCars.filter((it) => it.products.includes(p.key)), p.icon)), soldTab());
+    ...data.products.map((p) => carButton(p.key, p.name, forCars.filter((it) => matches(it, "product", p.key)), p.icon)),
+    carButton("lot", "Borongan", pool.filter((it) => it.bundle && passes(it, "product", "lot"))), soldTab());
   $("market").hidden = !soldMode;
   $("filtertoggle").hidden = soldMode;
   if (soldMode) { $("filters").hidden = true; $("showhidden").hidden = true; }
