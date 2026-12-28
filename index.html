@@ -276,6 +276,28 @@ async function toIndonesian(text) {
 }
 const savedText = () => { try { return JSON.parse(localStorage.getItem("desc") || "{}"); } catch { return {}; } };
 
+// Titles the server has not translated yet (its free daily quota is small) are translated here,
+// many in one request, and kept in this browser.
+const savedNames = () => { try { return JSON.parse(localStorage.getItem("names") || "{}"); } catch { return {}; } };
+let naming = false, namingPausedUntil = 0;
+async function nameTitles() {
+  const all = [...data.items, ...(data.sold || [])], saved = savedNames();
+  for (const it of all) if (!it.nameId && saved[it.name]) it.nameId = saved[it.name];
+  const todo = [...new Set(all.filter((it) => !it.nameId && /[\u3040-\u30ff\u3400-\u9fff]/.test(it.name)).map((it) => it.name))];
+  if (naming || !todo.length || Date.now() < namingPausedUntil) return;
+  naming = true;
+  const batch = [];
+  for (const name of todo) { if (batch.join("\n").length + name.length > 600) break; batch.push(name); }
+  try {
+    const lines = (await toIndonesian(batch.map((n) => n.replace(/\s+/g, " ")).join("\n"))).split("\n");
+    if (lines.length !== batch.length) throw new Error("jumlah baris tidak cocok");
+    const next = { ...savedNames(), ...Object.fromEntries(batch.map((n, i) => [n, lines[i].trim()])) };
+    try { localStorage.setItem("names", JSON.stringify(Object.fromEntries(Object.entries(next).slice(-800)))); } catch {}
+    naming = false;
+    setTimeout(render, 4000); // shows them and takes the next batch
+  } catch { naming = false; namingPausedUntil = Date.now() + 10 * 60000; }
+}
+
 function description(it) {
   const wrap = el("div"), box = el("div", "desc"), swapText = el("button", "");
   let indo = savedText()[it.id]?.[0] === it.desc ? savedText()[it.id][1] : "", japanese = false;
@@ -593,6 +615,7 @@ function render() {
     ...(data.lots?.errors || []).map((e) => `Borongan di ${SOURCE[e.site]} gagal diperbarui: ${e.error}`)].join(" · ");
   const wait = Math.ceil((data.nextManual - now) / 60000);
   $("refresh").disabled = data.refreshing || wait > 0;
+  nameTitles();
   $("refresh").textContent = data.refreshing ? "Memperbarui…" : wait > 0 ? `Perbarui lagi ${wait} mnt` : "Perbarui sekarang";
 }
 
