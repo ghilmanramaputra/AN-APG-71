@@ -102,8 +102,9 @@ function era(f, name) { // { label, origin: "jp" (original or Japanese special e
 // ---------- snapshot ----------
 // { stock: { productKey: { mercari|auction|flea: { items, at, error } } }, slot, cool: { host: {until, backoff} },
 //   seen: { id: firstSeenMs }, rate: {sell, asOf, at, src}, triedAt }
-let snap = { stock: {}, slot: 0, ship: {}, detail: {}, sold: {}, lots: {}, cool: {}, seen: {}, rate: null, triedAt: 0 };
+let snap = { stock: {}, slot: 0, ship: {}, detail: {}, sold: {}, cool: {}, seen: {}, rate: null, triedAt: 0 };
 if (existsSync(SNAPSHOT)) try { snap = { ...snap, ...readJson(SNAPSHOT) }; } catch (e) { log(`snapshot rusak, diabaikan: ${e.message}`); }
+delete snap.lots; // left over from the removed set tab
 
 // ---------- polite requests ----------
 class Cooldown extends Error {}
@@ -298,31 +299,6 @@ function soldView(products) {
   return [...byId.values()];
 }
 
-// ---------- every Mini 4WD lot ----------
-// Sets and bulk lots of any Mini 4WD, not only the watched cars: the newest ones, one page per search.
-const LOT_WORDS = ["ミニ四駆 まとめ", "ミニ四駆 セット"];
-const LOT_MAX = 80; // per site
-const NOT_MINI4 = /トミカ|tomica|チビ四駆|ちび四駆|チビヨン|ラジコン|ミニカー|食玩/i; // other toys that mention Mini 4WD
-const MINI4 = /ミニ四駆|ミニ4駆|ミニ4wd|mini4wd|ミニヨンク/i;
-async function fillLots() {
-  await Promise.all(Object.entries(SITES).map(async ([site, search]) => {
-    try {
-      const byId = new Map();
-      for (const kw of LOT_WORDS) {
-        const found = site === "mercari" ? (await searchMercariPage(kw, "")).items : await search(kw);
-        for (const it of found) byId.set(it.id, it);
-      }
-      const items = [...byId.values()].filter((it) => { const n = (it.name || "").normalize("NFKC"); return MINI4.test(n.replace(/\s/g, "")) && BUNDLE.test(n) && !NOT_MINI4.test(n); })
-        .sort((a, b) => b.listed - a.listed).slice(0, LOT_MAX);
-      snap.lots[site] = { items, at: Date.now(), error: "" };
-    } catch (e) {
-      snap.lots[site] = { items: [], at: 0, ...snap.lots[site], error: e.message };
-      log(`borongan ${site}: ${e.message}`);
-    }
-  }));
-  log("borongan: " + Object.entries(snap.lots).map(([k, s]) => `${k} ${s.items.length}`).join(", "));
-}
-
 // ---------- item details ----------
 // Search results have one small photo, no description and often no shipping fee. Each listing's own
 // page or API is read once for those, a few per run.
@@ -392,8 +368,6 @@ async function fillDetails() {
   for (const stock of Object.values(snap.stock)) for (const s of Object.values(stock)) for (const it of s.items) listed.set(it.id, it);
   for (const store of [snap.ship, snap.detail]) for (const id of Object.keys(store)) if (!listed.has(id) && !sold.has(id)) delete store[id];
 
-  const lots = new Set();
-  for (const s of Object.values(snap.lots)) for (const it of s.items) if (!listed.has(it.id)) { listed.set(it.id, it); lots.add(it.id); }
   const jobs = [];
   const soldJobs = soldView(products).filter((it) => !it.hidden && !it.ship && !it.shipChecked).sort((a, b) => b.end - a.end);
   for (const it of listed.values()) {
@@ -402,7 +376,7 @@ async function fillDetails() {
     const d = snap.ship[it.id];
     const fresh = d?.v === SHIP_VERSION && Date.now() - d.at < SHIP_KEEP;
     const noDetail = snap.detail[it.id]?.v !== DETAIL_VERSION;
-    const add = (get, fee) => jobs.push({ it, get, fee, whole, lot: lots.has(it.id) ? 1 : 0 });
+    const add = (get, fee) => jobs.push({ it, get, fee, whole });
     if (it.url.includes("mercari.com")) {
       if (isShop(it)) { if (!fresh || noDetail) add(shopProduct, fresh ? 0 : 1); }
       else if (noDetail) add(mercariDetail, 0);
@@ -413,7 +387,7 @@ async function fillDetails() {
     if (noDetail) add(it.flea ? fleaDetail : auctionDetail, 0);
   }
   // whole cars first, their shipping fee before their photos, then the newest
-  jobs.sort((a, b) => a.lot - b.lot || b.whole - a.whole || b.fee - a.fee || b.it.listed - a.it.listed);
+  jobs.sort((a, b) => b.whole - a.whole || b.fee - a.fee || b.it.listed - a.it.listed);
 
   let done = 0, failed = 0, tried = 0;
   for (const { it, get, fee } of jobs) {
@@ -513,7 +487,6 @@ async function doRefresh() {
   }));
 
   await fillSold(loadProducts());
-  await fillLots();
   await fillDetails();
 
   const now = Date.now();
@@ -528,8 +501,7 @@ function translateTitles() {
   // each car's Japanese name is put in Latin letters first, longest spelling first
   const fix = loadProducts().flatMap((p) => p.yahoo.kana.map((k) => [k, p.name])).sort((a, b) => b[0].length - a[0].length);
   const v = view(); // what is on sale first, finished auctions with what is left of the daily quota
-  const shown = v.items.filter((i) => !i.hidden).sort((a, b) => b.whole - a.whole || b.listed - a.listed);
-  return translate([...shown.filter((i) => !i.lotOnly), ...v.sold.filter((i) => !i.hidden), ...shown.filter((i) => i.lotOnly)].map((i) => i.name), log, fix);
+  return translate([...v.items.filter((i) => !i.hidden).sort((a, b) => b.whole - a.whole || b.listed - a.listed), ...v.sold.filter((i) => !i.hidden)].map((i) => i.name), log, fix);
 }
 
 // What the page gets: listings merged by ID, each with the products it names, filter verdict and era.
@@ -557,21 +529,7 @@ function view() {
       }
     }
   }
-  for (const site of ["mercari", "flea", "auction"]) {
-    for (const it of snap.lots[site]?.items || []) {
-      if (byId.has(it.id)) continue;
-      const source = site === "mercari" ? "mercari" : it.flea ? "flea" : "auction";
-      const info = snap.detail[it.id];
-      byId.set(it.id, {
-        ...withShipping(it), photos: info?.photos || [], desc: info?.desc || "", cond: info?.cond || "",
-        checked: snap.lots[site].at, bundle: true, lotOnly: true, hidden: !!hidden[it.id], source, shop: isShop(it),
-        products: [], whole: false, era: "", auto: "unknown", autoYear: "", years: {},
-        origin: flags[it.id] || "unknown", flag: flags[it.id] || "", nameId: translations[it.name] || "", firstSeen: 0,
-      });
-    }
-  }
   return {
-    lots: { at: Math.min(...Object.values(snap.lots).map((s) => s.at), Date.now()), errors: Object.entries(snap.lots).filter(([, s]) => s.error).map(([site, s]) => ({ site, error: s.error })), any: Object.keys(snap.lots).length > 0 },
     items: [...byId.values()],
     sold: soldView(products),
     products: products.map((p) => {

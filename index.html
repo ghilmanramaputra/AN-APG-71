@@ -206,7 +206,7 @@ const shipKey = (it) => it.ship === true ? "in" : it.ship === false ? "out" : "?
 const total = (it) => it.price + (it.shipFee || 0); // yen
 const matches = (it, group, key) => {
   if (key === "all") return true;
-  if (group === "product") return key === "lot" ? !!it.bundle : !it.bundle && it.products.includes(key); // lots have their own circle
+  if (group === "product") return it.products.includes(key);
   if (group === "kind") return key === "whole" ? it.whole : !it.whole;
   if (group === "age") return it.listed > Date.now() - Number(key) * 86400000;
   if (group === "sale") return key === "bid" ? !!it.auction : !it.auction || it.buyNow > 0;
@@ -275,28 +275,6 @@ async function toIndonesian(text) {
   return out.join("\n");
 }
 const savedText = () => { try { return JSON.parse(localStorage.getItem("desc") || "{}"); } catch { return {}; } };
-
-// Titles the server has not translated yet (its free daily quota is small) are translated here,
-// many in one request, and kept in this browser.
-const savedNames = () => { try { return JSON.parse(localStorage.getItem("names") || "{}"); } catch { return {}; } };
-let naming = false, namingPausedUntil = 0;
-async function nameTitles() {
-  const all = [...data.items, ...(data.sold || [])], saved = savedNames();
-  for (const it of all) if (!it.nameId && saved[it.name]) it.nameId = saved[it.name];
-  const todo = [...new Set(all.filter((it) => !it.nameId && /[\u3040-\u30ff\u3400-\u9fff]/.test(it.name)).map((it) => it.name))];
-  if (naming || !todo.length || Date.now() < namingPausedUntil) return;
-  naming = true;
-  const batch = [];
-  for (const name of todo) { if (batch.join("\n").length + name.length > 600) break; batch.push(name); }
-  try {
-    const lines = (await toIndonesian(batch.map((n) => n.replace(/\s+/g, " ")).join("\n"))).split("\n");
-    if (lines.length !== batch.length) throw new Error("jumlah baris tidak cocok");
-    const next = { ...savedNames(), ...Object.fromEntries(batch.map((n, i) => [n, lines[i].trim()])) };
-    try { localStorage.setItem("names", JSON.stringify(Object.fromEntries(Object.entries(next).slice(-800)))); } catch {}
-    naming = false;
-    setTimeout(render, 4000); // shows them and takes the next batch
-  } catch { naming = false; namingPausedUntil = Date.now() + 10 * 60000; }
-}
 
 function description(it) {
   const wrap = el("div"), box = el("div", "desc"), swapText = el("button", "");
@@ -430,7 +408,8 @@ function card(it) {
   title.textContent = $("original").checked ? it.name : it.nameId || it.name;
   title.title = it.name; // the seller's own words, on hover
   body.append(el("div", "price", rp(total(it))), shipTag(it), title, origin);
-  if (!it.whole && !it.bundle) body.append(el("div", "extra", "Part / body"));
+  if (it.bundle) body.append(el("div", "extra", "Set / borongan"));
+  else if (!it.whole) body.append(el("div", "extra", "Part / body"));
   body.append(el("div", "meta", it.auction ? `${it.bids} bid · tutup ${day(it.end)}, ${clock(it.end)}` : it.listed ? "Diunggah " + ago(it.listed) : ""));
   const actions = el("div", "actions");
   const drop = el("button", "", it.hidden ? "Kembalikan" : "Hapus");
@@ -481,8 +460,8 @@ function carButton(key, name, items, icon) {
   const b = el("button");
   b.setAttribute("aria-pressed", String(!soldMode && chosen.product === key));
   const ring = el("span", "ring");
-  ring.append(el("span", "", key === "all" ? "ALL" : key === "lot" ? "SET" : name.split(" ").map((w) => w[0]).join("")));
-  const tries = key === "all" || key === "lot" ? [] : [icon, ...items.filter((i) => i.whole && i.products.length === 1).slice(0, 3).map((i) => i.thumb)].filter(Boolean);
+  ring.append(el("span", "", key === "all" ? "ALL" : name.split(" ").map((w) => w[0]).join("")));
+  const tries = key === "all" ? [] : [icon, ...items.filter((i) => i.whole && i.products.length === 1).slice(0, 3).map((i) => i.thumb)].filter(Boolean);
   if (tries.length) {
     const img = el("img"); img.referrerPolicy = "no-referrer"; img.alt = "";
     img.onerror = () => { if (tries.length) img.src = tries.shift(); else img.remove(); };
@@ -563,15 +542,12 @@ function render() {
   $("showhidden").setAttribute("aria-pressed", String(showHidden));
   const pool = live.filter((it) => !!it.hidden === showHidden);
   const groups = showHidden ? ["product"] : ["product", ...GROUPS];
-  // a lot is often a mix of cars and parts, so "Barang" does not apply to it
-  // lots of other cars are only listed under their own circle
-  const passes = (it, skip, car = chosen.product) => (!it.lotOnly || car === "lot" || showHidden) && groups.every((g) => g === skip || (g === "kind" && car === "lot") || matches(it, g, chosen[g]));
+  const passes = (it, skip) => groups.every((g) => g === skip || matches(it, g, chosen[g]));
 
   // Each count follows the other filters, so it says what a tap will show.
-  const forCars = pool.filter((it) => passes(it, "product", "all"));
+  const forCars = pool.filter((it) => passes(it, "product"));
   $("cars").replaceChildren(carButton("all", "Semua", forCars),
-    ...data.products.map((p) => carButton(p.key, p.name, forCars.filter((it) => matches(it, "product", p.key)), p.icon)),
-    carButton("lot", "Borongan", pool.filter((it) => it.bundle && passes(it, "product", "lot"))), soldTab());
+    ...data.products.map((p) => carButton(p.key, p.name, forCars.filter((it) => matches(it, "product", p.key)), p.icon)), soldTab());
   $("market").hidden = !soldMode;
   $("filtertoggle").hidden = soldMode;
   if (soldMode) { $("filters").hidden = true; $("showhidden").hidden = true; }
@@ -610,12 +586,9 @@ function render() {
   $("rate").replaceChildren(el("span", "", `${kind} Rp ${String(r.sell).replace(".", ",")}/yen`),
     el("span", "", r.at ? `Diambil ${day(r.at)}, ${clock(r.at)}` : "Waktu pengambilan tidak tercatat"),
     ...(r.asOf ? [el("span", "", `Kurs BCA per ${r.asOf}`)] : []));
-  if (data.lots?.any) $("checks").append(el("span", "", `Borongan: ${data.lots.at ? day(data.lots.at) + ", " + clock(data.lots.at) : "menunggu"}`));
-  $("errors").textContent = [...data.products.flatMap((p) => p.errors.map((e) => `${p.name} di ${SOURCE[e.site]} gagal diperbarui: ${e.error}`)),
-    ...(data.lots?.errors || []).map((e) => `Borongan di ${SOURCE[e.site]} gagal diperbarui: ${e.error}`)].join(" · ");
+  $("errors").textContent = data.products.flatMap((p) => p.errors.map((e) => `${p.name} di ${SOURCE[e.site]} gagal diperbarui: ${e.error}`)).join(" · ");
   const wait = Math.ceil((data.nextManual - now) / 60000);
   $("refresh").disabled = data.refreshing || wait > 0;
-  nameTitles();
   $("refresh").textContent = data.refreshing ? "Memperbarui…" : wait > 0 ? `Perbarui lagi ${wait} mnt` : "Perbarui sekarang";
 }
 
