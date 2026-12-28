@@ -408,7 +408,7 @@ function card(it) {
   title.textContent = $("original").checked ? it.name : it.nameId || it.name;
   title.title = it.name; // the seller's own words, on hover
   body.append(el("div", "price", rp(total(it))), shipTag(it), title, origin);
-  if (!it.whole) body.append(el("div", "extra", "Part / body"));
+  if (!it.whole && !it.bundle) body.append(el("div", "extra", "Part / body"));
   body.append(el("div", "meta", it.auction ? `${it.bids} bid · tutup ${day(it.end)}, ${clock(it.end)}` : it.listed ? "Diunggah " + ago(it.listed) : ""));
   const actions = el("div", "actions");
   const drop = el("button", "", it.hidden ? "Kembalikan" : "Hapus");
@@ -542,7 +542,8 @@ function render() {
   const pool = live.filter((it) => !!it.hidden === showHidden);
   const groups = showHidden ? ["product"] : ["product", ...GROUPS];
   // a lot is often a mix of cars and parts, so "Barang" does not apply to it
-  const passes = (it, skip, car = chosen.product) => groups.every((g) => g === skip || (g === "kind" && car === "lot") || matches(it, g, chosen[g]));
+  // lots of other cars are only listed under their own circle
+  const passes = (it, skip, car = chosen.product) => (!it.lotOnly || car === "lot" || showHidden) && groups.every((g) => g === skip || (g === "kind" && car === "lot") || matches(it, g, chosen[g]));
 
   // Each count follows the other filters, so it says what a tap will show.
   const forCars = pool.filter((it) => passes(it, "product", "all"));
@@ -587,7 +588,9 @@ function render() {
   $("rate").replaceChildren(el("span", "", `${kind} Rp ${String(r.sell).replace(".", ",")}/yen`),
     el("span", "", r.at ? `Diambil ${day(r.at)}, ${clock(r.at)}` : "Waktu pengambilan tidak tercatat"),
     ...(r.asOf ? [el("span", "", `Kurs BCA per ${r.asOf}`)] : []));
-  $("errors").textContent = data.products.flatMap((p) => p.errors.map((e) => `${p.name} di ${SOURCE[e.site]} gagal diperbarui: ${e.error}`)).join(" · ");
+  if (data.lots?.any) $("checks").append(el("span", "", `Borongan: ${data.lots.at ? day(data.lots.at) + ", " + clock(data.lots.at) : "menunggu"}`));
+  $("errors").textContent = [...data.products.flatMap((p) => p.errors.map((e) => `${p.name} di ${SOURCE[e.site]} gagal diperbarui: ${e.error}`)),
+    ...(data.lots?.errors || []).map((e) => `Borongan di ${SOURCE[e.site]} gagal diperbarui: ${e.error}`)].join(" · ");
   const wait = Math.ceil((data.nextManual - now) / 60000);
   $("refresh").disabled = data.refreshing || wait > 0;
   $("refresh").textContent = data.refreshing ? "Memperbarui…" : wait > 0 ? `Perbarui lagi ${wait} mnt` : "Perbarui sekarang";
