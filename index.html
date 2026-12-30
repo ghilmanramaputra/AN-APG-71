@@ -120,11 +120,14 @@
   .stage { position:relative; min-width:0; }
   .track { display:flex; overflow-x:auto; scroll-snap-type:x mandatory; overscroll-behavior-x:contain; scrollbar-width:none; background:var(--ink); border-radius:10px; }
   .track::-webkit-scrollbar { display:none; }
-  .big { flex:0 0 100%; min-width:0; width:100%; height:min(55vh, 520px); object-fit:contain; scroll-snap-align:start; scroll-snap-stop:always; }
+  .big { flex:0 0 100%; min-width:0; width:100%; height:min(55vh, 520px); overflow:hidden; scroll-snap-align:start; scroll-snap-stop:always; touch-action:manipulation; cursor:zoom-in; user-select:none; -webkit-user-select:none; }
+  .big img { display:block; width:100%; height:100%; object-fit:contain; transition:transform .2s; }
+  .big.zoomed { touch-action:pinch-zoom; cursor:grab; }
+  .big.moving { cursor:grabbing; } .big.moving img { transition:none; }
   .nth { position:absolute; right:8px; bottom:8px; background:var(--paper); color:var(--ink); border-radius:999px; padding:2px 9px; font:700 11px var(--mono); }
   .stage .arrow { display:none; position:absolute; top:50%; margin-top:-22px; width:44px; padding:0; font-size:24px; background:var(--paper); }
   .stage .prev { left:8px; } .stage .next { right:8px; }
-  @media (hover:hover) and (pointer:fine) { .stage .arrow { display:block; } .stage .arrow:disabled { display:none; } }
+  @media (hover:hover) and (pointer:fine) { .stage .arrow { display:block; } }
   .thumbs { display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; }
   .thumbs button { flex:none; width:66px; height:66px; padding:0; overflow:hidden; border-radius:10px; }
   .thumbs button[aria-pressed="true"] { border-color:var(--blue); border-width:4px; }
@@ -149,7 +152,7 @@
     #filters { grid-template-columns:1fr 1fr; } #refresh { margin-left:0; }
     .card .actions { gap:2px; } .card .actions button { padding:6px 8px; } .card .actions button.quiet { padding:6px 4px; }
   }
-  @media (prefers-reduced-motion:reduce) { button, select { transition:none; } }
+  @media (prefers-reduced-motion:reduce) { button, select, .big img { transition:none; } }
 </style>
 </head>
 <body>
@@ -336,29 +339,79 @@ function description(it) {
   return wrap;
 }
 
-// Photos side by side: swipe with a finger, or use the arrows with a mouse. The small pictures follow along.
+// One photo of the gallery. Two clicks or taps zoom in on that spot, two more zoom out; drag to look around.
+function zoomable(src) {
+  const box = el("div", "big"), img = photo(src);
+  let scale = 1, x = 0, y = 0, from = null, moved = false, last = null;
+  img.draggable = false;
+  const place = () => {
+    // stop at the edges of the photo itself, not of the black area around it
+    const w = box.clientWidth, h = box.clientHeight, fit = Math.min(w / img.naturalWidth, h / img.naturalHeight);
+    const mx = Math.max(0, (img.naturalWidth * fit * scale - w) / 2), my = Math.max(0, (img.naturalHeight * fit * scale - h) / 2);
+    x = Math.min(mx, Math.max(-mx, x));
+    y = Math.min(my, Math.max(-my, y));
+    img.style.transform = scale === 1 ? "" : `translate(${x}px, ${y}px) scale(${scale})`;
+    box.classList.toggle("zoomed", scale > 1);
+  };
+  box.reset = () => { if (scale > 1) { scale = 1; place(); } };
+  box.onpointerdown = (e) => {
+    if (!e.isPrimary) { from = null; return; } // a second finger: leave it to the browser's own pinch
+    moved = false;
+    if (scale === 1 || e.button) return;
+    from = { px: e.clientX - x, py: e.clientY - y, sx: e.clientX, sy: e.clientY };
+    box.setPointerCapture(e.pointerId);
+  };
+  box.onpointermove = (e) => {
+    if (!from || !e.isPrimary) return;
+    if (!moved && Math.hypot(e.clientX - from.sx, e.clientY - from.sy) < 6) return;
+    moved = true;
+    box.classList.add("moving");
+    x = e.clientX - from.px;
+    y = e.clientY - from.py;
+    place();
+  };
+  box.onpointerup = box.onpointercancel = () => { from = null; box.classList.remove("moving"); };
+  // counted here because dblclick is not dependable on phones
+  box.onclick = (e) => {
+    if (moved || !img.naturalWidth) { last = null; return; }
+    if (!last || e.timeStamp - last.t > 400 || Math.hypot(e.clientX - last.x, e.clientY - last.y) > 40) { last = { t: e.timeStamp, x: e.clientX, y: e.clientY }; return; }
+    last = null;
+    if (scale > 1) return box.reset();
+    const r = box.getBoundingClientRect();
+    scale = 3;
+    x = (r.left + r.width / 2 - e.clientX) * (scale - 1);
+    y = (r.top + r.height / 2 - e.clientY) * (scale - 1);
+    place();
+  };
+  box.append(img);
+  return box;
+}
+
+// Photos side by side: swipe with a finger, or use the arrows with a mouse. It goes round: past the last
+// photo comes the first. A copy of the last one sits before the first and a copy of the first after the
+// last; once a swipe rests on a copy, the track jumps to the real photo. The small pictures follow along.
 function gallery(photos) {
   const track = el("div", "track");
   track.tabIndex = 0;
   track.setAttribute("aria-label", "Foto, geser ke samping");
-  track.append(...photos.map((src) => photo(src, "big")));
-  if (photos.length === 1) return [track];
+  const total = photos.length;
+  if (total === 1) { track.append(photo(photos[0], "big")); return [track]; }
+  track.append(...[photos[total - 1], ...photos, photos[0]].map((src) => photo(src, "big")));
   const stage = el("div", "stage"), count = el("span", "nth"), thumbs = el("div", "thumbs");
   const prev = el("button", "arrow prev", "‹"), next = el("button", "arrow next", "›");
   prev.setAttribute("aria-label", "Foto sebelumnya");
   next.setAttribute("aria-label", "Foto berikutnya");
-  let at = -1;
+  let at = -1, settle = 0;
   const mark = (n) => {
     if (n === at || !thumbs.children[n]) return;
     at = n;
-    count.textContent = n + 1 + " / " + photos.length;
-    prev.disabled = n === 0;
-    next.disabled = n === photos.length - 1;
+    count.textContent = n + 1 + " / " + total;
     [...thumbs.children].forEach((x, i) => x.setAttribute("aria-pressed", String(i === n)));
     const t = thumbs.children[n];
     thumbs.scrollTo({ left: t.offsetLeft - thumbs.offsetLeft - (thumbs.clientWidth - t.offsetWidth) / 2 });
   };
-  const go = (n) => track.scrollTo({ left: n * track.clientWidth, behavior: "smooth" });
+  // n may be -1 or total: that is a copy, and the jump below finishes the turn
+  const go = (n) => track.scrollTo({ left: (n + 1) * track.clientWidth, behavior: "smooth" });
   thumbs.append(...photos.map((src, n) => {
     const b = el("button");
     b.setAttribute("aria-label", "Foto " + (n + 1));
@@ -368,7 +421,19 @@ function gallery(photos) {
   }));
   prev.onclick = () => go(at - 1);
   next.onclick = () => go(at + 1);
-  track.onscroll = () => mark(Math.round(track.scrollLeft / track.clientWidth));
+  track.onscroll = () => {
+    const w = track.clientWidth;
+    if (!w) return;
+    mark((Math.round(track.scrollLeft / w) - 1 + total) % total);
+    clearTimeout(settle);
+    settle = setTimeout(() => {
+      const slot = track.scrollLeft / w;
+      if (slot < 0.02) track.scrollLeft = total * w;
+      else if (slot > total + 0.98) track.scrollLeft = w;
+    }, 80);
+  };
+  // start on the first real photo once the dialog has a width, and stay on it when the screen turns
+  new ResizeObserver(() => { if (track.clientWidth) track.scrollLeft = (at + 1) * track.clientWidth; }).observe(track);
   stage.append(track, prev, next, count);
   mark(0);
   return [stage, thumbs];
