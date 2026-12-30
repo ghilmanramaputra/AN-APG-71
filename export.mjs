@@ -30,7 +30,9 @@ export async function exportSite({ snap, doRefresh, view, translations, flags, h
   if (process.env.SITE_ICONS) Object.assign(icons, fromSecret(process.env.SITE_ICONS));
 
   await doRefresh();
-  const box = await seal({ view: view(), state: snap, tr: translations }, passcode, salt);
+  // the page gets the Worker's address and token only inside the encrypted data
+  const cloud = process.env.CLOUD ? JSON.parse(process.env.CLOUD) : undefined;
+  const box = await seal({ view: { ...view(), cloud }, state: snap, tr: translations }, passcode, salt);
   mkdirSync(join(DIR, "site"), { recursive: true });
   writeFileSync(join(DIR, "site", "data.json"), JSON.stringify(box));
   const page = readFileSync(join(DIR, "index.html"), "utf8").replace("<head>", "<head>\n<script>window.ONLINE = true;</script>");

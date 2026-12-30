@@ -6,3 +6,6 @@ paths.json
 online.json
 previous.json
 site/
+cloud/cloud.json
+cloud/wrangler.toml
+cloud/.wrangler/

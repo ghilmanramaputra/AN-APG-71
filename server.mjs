@@ -14,90 +14,18 @@ import { fileURLToPath } from "node:url";
 import { flags, setFlag, hidden, setHidden, translations, translate, icons } from "./extras.mjs";
 import { exportSite } from "./export.mjs";
 import { syncSecret } from "./sync.mjs";
+import { UA, norm, mentions, isWhole, era, yearOf, isBundle, nextData, detail, auctionSearchUrl, fleaSearchUrl, shippingUrl,
+  parseAuctionSearch, parseFleaSearch, parseAuctionDetail, parseFleaDetail, parseShipping } from "./rules.mjs";
+import { loadProducts } from "./config.mjs";
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4815);
 const REFRESH_MIN = 30;
-// Searched products, the main one first. Each run fetches the main one plus ONE of the others in turn,
-// so the sites never get every product at once. To add one, list its key here.
-const ENABLED = ["bb", "vg", "p1", "p2"];
 const MANUAL_MIN = 10;
 const SNAPSHOT = join(DIR, "snapshot.json");
-const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 const readJson = (p) => JSON.parse(readFileSync(p, "utf8").replace(/^﻿/, ""));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const log = (m) => console.log(`[${new Date().toLocaleString("id-ID")}] ${m}`);
-
-// ---------- filters ----------
-// On this PC they are read from the watchers' own config files (their paths are in paths.json), so
-// there is one list to maintain. Online they come from the WATCH_CONFIG secret.
-function readConfigs() {
-  if (process.env.WATCH_CONFIG) return JSON.parse(Buffer.from(process.env.WATCH_CONFIG.trim(), "base64").toString("utf8"));
-  const paths = readJson(join(DIR, "paths.json"));
-  return { mercari: readJson(paths.mercari), yahoo: readJson(paths.yahoo), more: paths.more && readJson(paths.more) };
-}
-const norm = (s) => (s || "").normalize("NFKC").toLowerCase().replace(/[\s\-_.・]/g, "");
-
-const make = (c) => ({
-  keywords: c.keywords, era: c.era,
-  kana: [...c.keywords, ...c.mustMatch].filter((w) => !/^[\x20-\x7e]+$/.test(w)),
-  words: [...c.keywords, ...c.mustMatch],
-  must: c.mustMatch.map(norm), exclude: (c.exclude || []).map(norm),
-  partExclude: (c.lowExclude || c.partExclude || []).map(norm),
-  partKeep: (c.lowKeep || c.partKeep || []).map(norm),
-  partWord: norm(c.lowPartWord || c.partWord || ""), wholeWord: norm(c.lowWholeWord || c.wholeWord || ""),
-  drop: (c.drop || []).map(norm), // a title with one of these is another product: not listed at all
-});
-
-// The Yahoo config only covers the main product; the others use their Mercari entry everywhere.
-function loadProducts() {
-  const { mercari: m, yahoo: y, more } = readConfigs();
-  const list = m.products || [m];
-  // Products of the third watcher: its own excludes remove a listing (Premium series, other cars);
-  // what counts as a part follows the second product's rules.
-  const parts = list[1] || {};
-  for (const p of more?.products || []) list.push({
-    key: p.key, name: p.name, keywords: p.keywords, mustMatch: p.mustMatch,
-    drop: [...(more.excludeAll || []), ...(p.exclude || [])],
-    lowExclude: parts.lowExclude, lowKeep: parts.lowKeep, lowPartWord: parts.lowPartWord, lowWholeWord: parts.lowWholeWord,
-  });
-  return ENABLED.map((key, n) => {
-    const c = list.find((p, i) => p.key === key || (i === 0 && !p.key && n === 0));
-    return c && { key, name: c.name || c.productName, mercari: make(c), yahoo: make(n === 0 ? y : c) };
-  }).filter(Boolean);
-}
-
-const mentions = (f, name) => {
-  const n = norm(name);
-  return f.must.some((x) => n.includes(x)) && !f.drop.some((x) => n.includes(x));
-};
-// Complete car only: same rule as the watchers.
-function isWhole(f, name) {
-  let n = norm(name);
-  if (f.exclude.some((x) => n.includes(x))) return false;
-  for (const k of f.partKeep) n = n.split(k).join("");
-  if (f.partExclude.some((x) => n.includes(x))) return false;
-  if (f.partWord && n.includes(f.partWord) && !(f.wholeWord && n.includes(f.wholeWord))) return false;
-  return true;
-}
-
-const yearOf = (label) => (String(label || "").match(/(19|20)\d\d/) || [""])[0];
-function era(f, name) { // { label, origin: "jp" (original or Japanese special edition) | "ph" (re-issue) | "unknown" }
-  const E = f.era;
-  if (!E) return { label: "", origin: "unknown" };
-  const n = (name || "").normalize("NFKC");
-  const any = (xs) => (xs || []).some((c) => n.includes(c));
-  for (const v of E.variants || []) if (any(v.codes) || any(v.words)) return { label: v.label, origin: "jp" };
-  const hasOld = any(E.old?.codes), hasNew = any(E.reissue?.codes);
-  let old = hasOld && !hasNew, reissue = hasNew && !hasOld;
-  if (!hasOld && !hasNew) {
-    const o = /当時物|当時もの/.test(n), r = /再販|復刻/.test(n);
-    old = o && !r; reissue = r && !o;
-  }
-  if (old && E.old) return { label: E.old.label, origin: "jp" };
-  if (reissue && E.reissue) return { label: E.reissue.label, origin: "ph" };
-  return { label: E.unknownLabel || "", origin: "unknown" };
-}
 
 // ---------- snapshot ----------
 // { stock: { productKey: { mercari|auction|flea: { items, at, error } } }, slot, cool: { host: {until, backoff} },
@@ -126,12 +54,6 @@ async function politeFetch(url, init = {}) {
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   delete snap.cool[host];
   return res;
-}
-
-function nextData(html) {
-  const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
-  if (!m) throw new Error("data listing tidak ditemukan di halaman");
-  return JSON.parse(m[1]);
 }
 
 // ---------- Mercari ----------
@@ -196,49 +118,47 @@ async function searchMercariPage(keyword, pageToken) {
   return { items, next: (json.meta && json.meta.nextPageToken) || "" };
 }
 
-// ---------- Yahoo Auctions ----------
-const fleaUrl = (id) => `https://paypayfleamarket.yahoo.co.jp/item/${id}`;
+// ---------- Yahoo Auctions and Flea Market ----------
 async function searchAuction(keyword) {
-  const res = await politeFetch(`https://auctions.yahoo.co.jp/search/search?p=${encodeURIComponent(keyword)}&s1=new&o1=d&n=100`,
-    { headers: { "User-Agent": UA, "Accept-Language": "ja" } });
-  const listing = nextData(await res.text())?.props?.pageProps?.initialState?.search?.items?.listing;
-  if (!listing || !Array.isArray(listing.items)) throw new Error("format halaman berubah");
-  return listing.items.map((it) => {
-    const id = String(it.auctionId);
-    // Flea market items also show up in auction search; they only open on the flea market site.
-    const flea = !!(it.isFleamarketItem || (it.seller && it.seller.type === "FLEAMARKET"));
-    return {
-      id, name: it.title, price: Number(it.price), flea,
-      url: flea ? fleaUrl(id) : `https://auctions.yahoo.co.jp/jp/auction/${id}`,
-      thumb: it.imageUrl,
-      auction: !flea && !it.isFixedPrice,
-      buyNow: it.buyNowPrice ? Number(it.buyNowPrice) : 0,
-      bids: Number(it.bidCount || 0),
-      end: flea ? 0 : Date.parse(it.endTime || "") || 0, // a flea item's end time is a year out
-      listed: Date.parse(it.startTime || "") || 0,
-      ship: flea || !!it.isFreeShipping,
-      shipFee: !flea && !it.isFreeShipping ? Number(it.currentPriceShippingFee || 0) : 0,
-    };
-  });
+  const res = await politeFetch(auctionSearchUrl(keyword), { headers: PAGE });
+  return parseAuctionSearch(await res.text());
 }
 
-// ---------- Yahoo Flea Market ----------
 async function searchFlea(keyword) {
   let res;
   try {
-    res = await politeFetch(`https://paypayfleamarket.yahoo.co.jp/search/${encodeURIComponent(keyword)}?open=1`,
-      { headers: { "User-Agent": UA, "Accept-Language": "ja" } });
+    res = await politeFetch(fleaSearchUrl(keyword), { headers: PAGE });
   } catch (e) {
     if (e.message === "HTTP 404") return []; // the flea market answers 404 when a search has no results
     throw e;
   }
-  const items = nextData(await res.text())?.props?.initialState?.searchState?.search?.result?.items;
-  if (!Array.isArray(items)) throw new Error("format halaman berubah");
-  return items.filter((it) => it.itemStatus === "OPEN").map((it) => ({
-    id: String(it.id), name: it.title, price: Number(it.price), flea: true,
-    url: fleaUrl(it.id), thumb: it.thumbnailImageUrl, listed: Date.parse(it.openTime || "") || 0,
-    ship: true, // Yahoo!Flea Market: the seller always pays the shipping
-  }));
+  return parseFleaSearch(await res.text());
+}
+
+// Online only: Yahoo listings are collected by a Worker on Cloudflare (cloud/worker.mjs). CLOUD is
+// { url, token }. If the Worker does not answer or its data is old, Yahoo is asked directly as before.
+const CLOUD = process.env.CLOUD ? JSON.parse(process.env.CLOUD) : null;
+async function cloudStock() {
+  if (!CLOUD) return null;
+  try {
+    const res = await fetch(CLOUD.url + "/listings", { headers: { Authorization: "Bearer " + CLOUD.token }, signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const { slots, ship } = await res.json();
+    // one missing or old page would drop listings, so then everything is asked from here instead
+    if (!slots.length || slots.some((s) => !s.at || Date.now() - s.at > 3 * 3600000)) throw new Error("datanya belum lengkap atau sudah lama");
+    const stock = {};
+    for (const s of slots) {
+      const entry = ((stock[s.p] ||= {})[s.site] ||= { byId: new Map(), at: s.at, error: "" });
+      entry.at = Math.min(entry.at, s.at);
+      entry.error ||= s.error || "";
+      for (const it of s.items) entry.byId.set(it.id, it);
+    }
+    for (const [id, d] of Object.entries(ship)) if (d.fee) snap.ship[id] = { included: false, fee: d.fee, v: SHIP_VERSION, at: d.at };
+    return stock;
+  } catch (e) {
+    log(`Cloudflare tidak menjawab (${e.message}), Yahoo diambil langsung`);
+    return null;
+  }
 }
 
 // ---------- finished auctions (market price) ----------
@@ -274,10 +194,6 @@ async function fillSold(products) {
   }
 }
 
-// Several items sold as one lot say nothing about the price of one.
-const BUNDLE = /セット|まとめ|大量|[2-9２-９]\s*(台|点|個|種|箱)/;
-// "body set", "sticker set" and the like are one item, not a lot
-const isBundle = (name, cars) => cars > 1 || BUNDLE.test(name.replace(/(ボディ|ステッカー|シール|パーツ|ホイール|タイヤ|ギヤ|ギア|ローラー|デカール|メッキ)[&＆・]?セット/g, ""));
 // A finished auction's own page says "free" or nothing; the fee to Tokyo is looked up like the others.
 function soldShipping(it) {
   if (it.ship) return { ship: true, shipFee: 0 };
@@ -309,12 +225,6 @@ const DETAIL_VERSION = 1;
 const isShop = (it) => it.url.includes("/shops/product/");
 const PAGE = { "User-Agent": UA, "Accept-Language": "ja" };
 
-const detail = (photos, desc, cond) => ({
-  photos: (photos || []).filter((u) => /^https:\/\//.test(u || "")).slice(0, 20),
-  desc: String(desc || "").replace(/\r/g, "").trim().slice(0, 2000),
-  cond: String(cond || ""),
-});
-
 async function mercariApi(url, query) {
   const res = await politeFetch(url + query, { headers: { DPoP: await makeDpop(url, "GET"), "X-Platform": "web", "User-Agent": UA } });
   return res.json();
@@ -342,24 +252,16 @@ async function mercariDetail(it) {
 }
 
 async function auctionDetail(it) {
-  const props = nextData(await (await politeFetch(it.url, { headers: PAGE })).text())?.props;
-  const d = (props?.pageProps?.initialState || props?.initialState)?.item?.detail?.item;
-  if (!d?.img) throw new Error("format halaman lelang berubah");
-  return { detail: detail(d.img.map((x) => x.image), [].concat(d.description || []).join("\n"), d.conditionName) };
+  return { detail: parseAuctionDetail(await (await politeFetch(it.url, { headers: PAGE })).text()) };
 }
 
 async function fleaDetail(it) {
-  const d = nextData(await (await politeFetch(it.url, { headers: PAGE })).text())?.props?.initialState?.itemsState?.items?.item;
-  if (!d?.images) throw new Error("format halaman flea berubah");
-  return { detail: detail(d.images.map((x) => x.url), d.description, d.condition?.text) };
+  return { detail: parseFleaDetail(await (await politeFetch(it.url, { headers: PAGE })).text()) };
 }
 
 async function auctionShipping(it) {
-  const res = await politeFetch(`https://auctions.yahoo.co.jp/web/api/itempage/v1/shipments/auction/items/${it.id}?aid=${it.id}&prefCode=13`, { headers: PAGE });
-  const methods = (await res.json()).methods;
-  if (!Array.isArray(methods)) throw new Error("format ongkir Yahoo berubah");
-  const prices = methods.map((m) => Number(m.shippingPrice ?? m.aucShippingPrices?.[0]?.price ?? 0)).filter((v) => v > 0);
-  return { ship: { included: false, fee: prices.length ? Math.min(...prices) : 0 } };
+  const res = await politeFetch(shippingUrl(it.id), { headers: PAGE });
+  return { ship: { included: false, fee: parseShipping(await res.json()) } };
 }
 
 async function fillDetails() {
@@ -382,6 +284,7 @@ async function fillDetails() {
       else if (noDetail) add(mercariDetail, 0);
       continue;
     }
+    if (cloudUsed) continue;
     // an auction part that already has a fee from the search is not worth a fee request
     if (!it.flea && it.ship === false && !fresh && (!it.shipFee || products.some((p) => isWhole(p.yahoo, it.name)))) add(auctionShipping, 1);
     if (noDetail) add(it.flea ? fleaDetail : auctionDetail, 0);
@@ -457,6 +360,7 @@ function refresh() {
   return (running ||= doRefresh().finally(() => { running = null; }));
 }
 const SITES = { mercari: searchMercari, auction: searchAuction, flea: searchFlea };
+let cloudUsed = false;
 const thisRound = (products) => {
   const [main, ...others] = products;
   return others.length ? [main, others[snap.slot % others.length]] : [main];
@@ -469,8 +373,14 @@ async function doRefresh() {
   snap.slot = (snap.slot || 0) + 1;
   await refreshRate();
 
+  const cloud = await cloudStock();
+  cloudUsed = !!cloud;
+  if (cloud) for (const [key, sites] of Object.entries(cloud)) for (const [site, s] of Object.entries(sites)) {
+    (snap.stock[key] ||= {})[site] = { items: [...s.byId.values()], at: s.at, error: s.error };
+  }
+
   // The three sites run side by side; within one site, one request after another.
-  await Promise.all(Object.entries(SITES).map(async ([site, search]) => {
+  await Promise.all(Object.entries(SITES).filter(([site]) => !cloud || site === "mercari").map(async ([site, search]) => {
     for (const p of picked) {
       const f = site === "mercari" ? p.mercari : p.yahoo;
       const stock = (snap.stock[p.key] ||= {});

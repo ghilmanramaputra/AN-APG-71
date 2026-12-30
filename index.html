@@ -391,7 +391,7 @@ function openDetail(it) {
     sheet.append(el("div", "note", it.info || ""), actions,
       el("div", "note", "Barang ini baru masuk dan radar belum mengambil foto lengkapnya. Menyusul pada pembaruan berikutnya."));
   } else {
-    if (!it.photos?.length) sheet.append(el("div", "note", "Foto lengkap dan deskripsi menunggu diambil pada putaran berikutnya."));
+    if (!it.photos?.length) sheet.append(el("div", "note", data.cloud && it.source !== "mercari" ? "Mengambil foto dan deskripsi. Kalau tidak muncul, listingnya mungkin sudah terjual atau dihapus." : "Foto lengkap dan deskripsi menunggu diambil pada putaran berikutnya."));
     if (it.auction) sheet.append(el("div", "note", `Lelang · ${it.bids} bid · tutup ${day(it.end)}, ${clock(it.end)}` + (it.buyNow ? " · BIN " + rp(it.buyNow + (it.shipFee || 0)) : "")));
     sheet.append(el("div", "price", rp(total(it))), shipTag(it), el("div", "note", "¥" + total(it).toLocaleString("id-ID") + " · " + shipNote(it)));
     if (it.cond) sheet.append(el("div", "note", "Kondisi: " + (CONDITION[it.cond] || it.cond)));
@@ -413,6 +413,8 @@ function openDetail(it) {
   }
 
   $("detail").replaceChildren(sheet);
+  $("detail").dataset.id = it.id || "";
+  if (!it.pending) cloudDetail(it);
   if (!$("detail").open) {
     history.pushState({ detail: true }, ""); // so the phone's Back button closes the detail
     $("detail").showModal();
@@ -635,7 +637,8 @@ function render() {
   $("list").replaceChildren(...(items.length ? items.map(card) : [Object.assign(el("div", "", started ? "Tidak ada listing untuk filter ini." : "Sedang mengambil data pertama…"), { id:"empty" })]));
   $("total").textContent = String(items.length);
   }
-  $("checks").replaceChildren(...data.products.map((p) => el("span", "", `${p.name}: ${p.at ? day(p.at) + ", " + clock(p.at) : "menunggu giliran"}`)));
+  $("checks").replaceChildren(...data.products.map((p) => el("span", "", `${p.name}: ${p.at ? day(p.at) + ", " + clock(p.at) : "menunggu giliran"}`)),
+    ...(data.cloud ? [el("span", "", yahooAt ? "Yahoo lewat Cloudflare: paling lama " + ago(yahooAt) : "Yahoo lewat Cloudflare: belum lengkap")] : []));
   const r = data.rate;
   const kind = { bca:"Kurs BCA", market:"Kurs pasar", stored:"Kurs tersimpan" }[r.src] || "Kurs perkiraan";
   $("rate").replaceChildren(el("span", "", `${kind} Rp ${String(r.sell).replace(".", ",")}/yen`),
@@ -661,6 +664,66 @@ function applyFlags() {
     it.flag = mine[it.id] ?? it.uploaded;
     it.origin = it.flag || it.auto;
   }
+}
+
+// ---------- fresher Yahoo listings, from the Cloudflare collector ----------
+// data.cloud ({ url, token }) only exists inside the encrypted data, so it is known after unlocking.
+let yahooAt = 0;
+const fromCloud = (path) => fetch(data.cloud.url + path, { headers: { Authorization: "Bearer " + data.cloud.token }, signal: AbortSignal.timeout(30000) })
+  .then((r) => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); });
+const savedTitles = () => { try { return JSON.parse(localStorage.getItem("titles") || "{}"); } catch { return {}; } };
+
+async function addCloud() {
+  const view = data;
+  if (!view?.cloud) return;
+  let box;
+  try { box = await fromCloud("/listings"); } catch { return; } // the last GitHub build stays on screen
+  if (data !== view) return; // locked or reloaded in the meantime
+  const byId = new Map(view.items.map((it) => [it.id, it])), titles = savedTitles(), here = new Map(), stale = new Set(), added = [];
+  for (const s of box.slots) {
+    const name = s.p + " " + s.site;
+    if (!s.at || s.error || Date.now() - s.at > 3 * 3600000) { stale.add(name); continue; }
+    here.set(name, s.at);
+    for (const it of s.items) {
+      const old = byId.get(it.id);
+      const fee = box.ship[it.id]?.fee;
+      if (fee && !it.ship) it.shipFee = fee;
+      if (old) {
+        // what changes while a listing is on sale; flags, photos and translation stay
+        Object.assign(old, { price: it.price, bids: it.bids, end: it.end, buyNow: it.buyNow, checked: s.at, shipFee: it.shipFee || old.shipFee });
+      } else {
+        const fresh = { ...it, photos: [], desc: "", cond: "", checked: s.at, hidden: false, flag: "", origin: it.auto, shop: false, nameId: titles[it.name] || "", firstSeen: s.at };
+        byId.set(it.id, fresh);
+        added.push(fresh);
+      }
+    }
+  }
+  // a Yahoo listing that is gone from a search done just now is sold or removed
+  const found = new Set(box.slots.flatMap((s) => s.items.map((it) => it.id)));
+  view.items = [...byId.values()].filter((it) => it.source === "mercari" || found.has(it.id) ||
+    !it.products.every((p) => here.has(p + " " + it.source) && !stale.has(p + " " + it.source)));
+  yahooAt = here.size ? Math.min(...here.values()) : 0;
+  applyFlags();
+  render();
+  openFromLink();
+  // titles the GitHub build has not translated yet: a few are translated on this device
+  for (const it of added.filter((x) => !x.nameId && !x.hidden).slice(0, 30)) {
+    try { it.nameId = titles[it.name] = await toIndonesian(it.name); } catch { break; }
+  }
+  if (added.length) {
+    try { localStorage.setItem("titles", JSON.stringify(Object.fromEntries(Object.entries(titles).slice(-300)))); } catch {}
+    if (data === view) render();
+  }
+}
+
+// Yahoo photos and description are asked for when the card is opened.
+async function cloudDetail(it) {
+  if (!data?.cloud || it.source === "mercari" || it.photos?.length || it.asked) return;
+  it.asked = true;
+  try {
+    Object.assign(it, await fromCloud(`/detail?k=${it.source}&id=${it.id}`));
+    if ($("detail").open && $("detail").dataset.id === it.id) openDetail(it);
+  } catch { it.asked = false; }
 }
 
 // The remembered key is kept as a non-extractable CryptoKey: the passcode itself is never stored.
@@ -695,6 +758,7 @@ function show(view) {
   $("app").hidden = false;
   render();
   openFromLink();
+  addCloud();
 }
 function askPasscode(message = "") {
   data = secret = null;
